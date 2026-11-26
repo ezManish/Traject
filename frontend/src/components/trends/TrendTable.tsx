@@ -11,6 +11,7 @@ export interface TrendTableProps {
   trends: (TrendWithNarratives | TrendSummaryResponse | TopicSummaryResponse)[];
   isLoading?: boolean;
   isError?: boolean;
+  defaultExpanded?: boolean;
   onRetry?: () => void;
   onResetFilters?: () => void;
 }
@@ -19,6 +20,7 @@ export const TrendTable: React.FC<TrendTableProps> = ({
   trends,
   isLoading = false,
   isError = false,
+  defaultExpanded = true,
   onRetry,
   onResetFilters,
 }) => {
@@ -87,5 +89,5 @@ export const TrendTable: React.FC<TrendTableProps> = ({
     };
   });
 
-  return <TrendNarrativeTree trends={normalizedTrends} />;
+  return <TrendNarrativeTree trends={normalizedTrends} defaultExpanded={defaultExpanded} />;
 };

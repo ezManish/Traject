@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { resolveAppRoute } from '../../../utils/narrativeIdentity';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
@@ -51,6 +52,7 @@ export const InvestigationContextDrawer: React.FC<InvestigationContextDrawerProp
   onClose,
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -258,9 +260,9 @@ export const InvestigationContextDrawer: React.FC<InvestigationContextDrawerProp
                   size="md"
                   className="w-full justify-center"
                   rightIcon={<ExternalLink className="w-4 h-4" />}
-                  onClick={() => navigate(`/narratives/${encodeURIComponent(selectedEntity.id)}`)}
+                  onClick={() => navigate(resolveAppRoute(`/narratives/${encodeURIComponent(selectedEntity.id)}`, location.pathname))}
                 >
-                  Open Narrative Dossier
+                  Open Story Details
                 </Button>
               )}
               {selectedEntity.type === 'topic' && (
@@ -269,9 +271,9 @@ export const InvestigationContextDrawer: React.FC<InvestigationContextDrawerProp
                   size="md"
                   className="w-full justify-center"
                   rightIcon={<ExternalLink className="w-4 h-4" />}
-                  onClick={() => navigate(`/trends/${encodeURIComponent(selectedEntity.id)}`)}
+                  onClick={() => navigate(resolveAppRoute(`/trends/${encodeURIComponent(selectedEntity.id)}`, location.pathname))}
                 >
-                  Inspect Trend Cluster
+                  Open Topic Details
                 </Button>
               )}
               {selectedEntity.type === 'channel' && (
@@ -280,9 +282,9 @@ export const InvestigationContextDrawer: React.FC<InvestigationContextDrawerProp
                   size="md"
                   className="w-full justify-center"
                   rightIcon={<ExternalLink className="w-4 h-4" />}
-                  onClick={() => navigate(`/explorer?search=${encodeURIComponent(selectedEntity.title || selectedEntity.id)}`)}
+                  onClick={() => navigate(resolveAppRoute(`/explorer?search=${encodeURIComponent(selectedEntity.title || selectedEntity.id)}`, location.pathname))}
                 >
-                  Filter Channel in Explorer
+                  View Channel Posts
                 </Button>
               )}
             </div>

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { cleanProseNoise, resolveAppRoute, formatHumanHeadline, formatStoryLabel, formatTopicLabel } from '../../utils/narrativeIdentity';
 import {
   CheckCircle2,
   XCircle,
@@ -18,6 +19,8 @@ interface AlertRowProps {
 }
 
 export const AlertRow: React.FC<AlertRowProps> = ({ alert, onStatusChange }) => {
+  const location = useLocation();
+  const cleanTitle = formatHumanHeadline(alert.narrative_name, alert.claim, undefined, { kind: 'narrative' });
   const getSeverityBadge = () => {
     switch (alert.severity) {
       case 'critical':
@@ -100,14 +103,14 @@ export const AlertRow: React.FC<AlertRowProps> = ({ alert, onStatusChange }) => 
           <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] text-slate-700 dark:text-slate-300 border border-slate-200/70 dark:border-[#282F3A]">
             {getCategoryLabel()}
           </span>
-          {getStatusBadge()}
+          {alert.status !== 'open' && getStatusBadge()}
           <span className="text-slate-300 dark:text-slate-700">•</span>
           <span className="font-mono text-[11px] font-bold text-[#2F65F6] dark:text-[#93C5FD]">
-            {alert.narrative_id}
+            {formatStoryLabel(alert.narrative_id)}
           </span>
           {alert.topic_id && (
             <span className="font-mono text-[11px] text-[#64748B] dark:text-slate-400">
-              (Trend #{alert.topic_id.replace(/^topic_|^trend_/, '')})
+              • {formatTopicLabel(alert.topic_id)}
             </span>
           )}
         </div>
@@ -121,42 +124,60 @@ export const AlertRow: React.FC<AlertRowProps> = ({ alert, onStatusChange }) => 
       {/* Narrative Headline Claim */}
       <div>
         <h3 className="text-[16px] font-bold text-[#111727] dark:text-slate-100 tracking-tight leading-snug">
-          {alert.narrative_name || alert.claim}
+          {cleanTitle}
         </h3>
-        {alert.narrative_name && alert.claim && alert.claim !== alert.narrative_name && (
-          <p className="text-[13px] text-[#64748B] dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">
-            {alert.claim}
-          </p>
-        )}
+        {(() => {
+          const cleanedClaim = alert.claim ? cleanProseNoise(alert.claim) : '';
+          const isDup =
+            !cleanedClaim ||
+            cleanedClaim.toLowerCase() === cleanTitle.toLowerCase() ||
+            cleanTitle.toLowerCase().startsWith(cleanedClaim.slice(0, 40).toLowerCase()) ||
+            /^\[[^\]]+\]/.test(alert.claim.trim());
+          return !isDup ? (
+            <p className="text-[13px] text-[#64748B] dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+              {cleanedClaim}
+            </p>
+          ) : null;
+        })()}
       </div>
 
       {/* Telemetry Indicator Tags */}
       <div className="flex flex-wrap gap-2">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[11px] font-mono text-[#111727] dark:text-slate-200 shadow-2xs">
-          <span className="text-[#8591A5] dark:text-slate-400">Signal:</span>
-          <strong>{alert.priority_score.toFixed(3)}</strong>
+          <span className="text-[#8591A5] dark:text-slate-400">Score:</span>
+          <strong>{alert.priority_score.toFixed(2)}</strong>
         </div>
 
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[11px] font-mono text-[#111727] dark:text-slate-200 shadow-2xs">
           <MessageSquare className="w-3 h-3 text-[#2F65F6] dark:text-[#93C5FD]" />
-          <span>{alert.message_count} messages</span>
+          <span>{alert.message_count.toLocaleString()} posts</span>
         </div>
 
         {alert.domains.length > 0 && (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[11px] font-mono text-[#111727] dark:text-slate-200 shadow-2xs">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[11px] font-medium text-[#111727] dark:text-slate-200 shadow-2xs">
             <Globe className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-            <span>{alert.domains.join(', ')}</span>
+            <span>
+              {alert.domains
+                .map((d) => d.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
+                .join(', ')}
+            </span>
           </div>
         )}
 
-        {alert.indicators.map((ind, idx) => (
-          <span
-            key={idx}
-            className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[11px] font-mono text-[#64748B] dark:text-slate-400 shadow-2xs"
-          >
-            {ind}
-          </span>
-        ))}
+        {alert.indicators
+          .filter(
+            (ind) =>
+              !/priority signal score:/i.test(ind) &&
+              !/constituent messages analyzed/i.test(ind)
+          )
+          .map((ind, idx) => (
+            <span
+              key={idx}
+              className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[11px] font-mono text-[#64748B] dark:text-slate-400 shadow-2xs"
+            >
+              {ind}
+            </span>
+          ))}
       </div>
 
       {/* Bottom Action Footer */}
@@ -224,7 +245,7 @@ export const AlertRow: React.FC<AlertRowProps> = ({ alert, onStatusChange }) => 
 
         {/* Deep Dive Exploration Links */}
         <div className="flex items-center gap-2">
-          <Link to={`/narratives/${encodeURIComponent(alert.narrative_id)}`}>
+          <Link to={resolveAppRoute(`/narratives/${encodeURIComponent(alert.narrative_id)}`, location.pathname)}>
             <Button
               variant="secondary"
               size="sm"

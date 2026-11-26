@@ -14,7 +14,7 @@ export const AnimatedProgressBar: React.FC<AnimatedProgressBarProps> = ({
   value,
   max,
   className = '',
-  barClassName = 'bg-linear-to-r from-[#2F65F6] via-blue-500 to-emerald-500',
+  barClassName = 'bg-gradient-to-r from-[#2F65F6] via-blue-500 to-emerald-500',
   duration = 500,
   'aria-label': ariaLabel,
 }) => {

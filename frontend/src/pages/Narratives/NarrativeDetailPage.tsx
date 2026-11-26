@@ -40,7 +40,13 @@ import {
   listItemEnter,
 } from '../../utils/motion';
 
-import { getNarrativeDisplayName, getNarrativeExplanation } from '../../utils/narrativeIdentity';
+import {
+  formatStatementCard,
+  formatHumanHeadline,
+  formatStoryLabel,
+  getNarrativeExplanation,
+  resolveAppRoute,
+} from '../../utils/narrativeIdentity';
 import { watchlistService } from '../../services/watchlistService';
 
 export const NarrativeDetailPage: React.FC = () => {
@@ -103,7 +109,7 @@ export const NarrativeDetailPage: React.FC = () => {
       title: displayName,
       currentStatus: `${(narrative.priority_signal_score * 100).toFixed(1)}% Priority`,
       lastChange: narrative.priority_tier.toUpperCase(),
-      route: `/narratives/${id}`,
+      route: resolveAppRoute(`/narratives/${id}`, location.pathname),
       addedAt: new Date().toISOString(),
     });
     setIsWatching(isNowWatched);
@@ -129,22 +135,22 @@ export const NarrativeDetailPage: React.FC = () => {
               variant="secondary"
               size="sm"
               leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
-              onClick={() => navigate('/narratives')}
+              onClick={() => navigate(resolveAppRoute('/narratives', location.pathname))}
             >
-              Return to Narratives
+              Return to Stories
             </Button>
           }
         />
         <div className="p-8 rounded-[24px] bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-center space-y-3">
           <AlertTriangle className="w-8 h-8 text-rose-600 dark:text-rose-400 mx-auto" />
           <h3 className="text-[16px] font-bold text-rose-900 dark:text-rose-200">
-            {narrative ? 'Failed to Load Details' : 'Narrative Record Not Found'}
+            {narrative ? 'Failed to Load Details' : 'Story Not Found'}
           </h3>
           <p className="text-[13px] text-rose-700 dark:text-rose-300 max-w-md mx-auto">
-            {errorMessage || `Narrative ID "${id}" does not exist or has not been scored in Milestone 5A.`}
+            {errorMessage || `Story "${id}" could not be found.`}
           </p>
-          <Button variant="secondary" size="sm" onClick={() => navigate('/narratives')}>
-            Back to Narratives List
+          <Button variant="secondary" size="sm" onClick={() => navigate(resolveAppRoute('/narratives', location.pathname))}>
+            Back to Stories List
           </Button>
         </div>
       </div>
@@ -154,15 +160,28 @@ export const NarrativeDetailPage: React.FC = () => {
   const tierBadge = formatPriorityTierBadge(narrative.priority_tier);
   const densityBadge = formatEvidenceDensityBadge(narrative.data_coverage.evidence_density);
 
-  const displayName = getNarrativeDisplayName(narrative);
-  const explanation = getNarrativeExplanation(narrative);
+  const statement = formatStatementCard({
+    rawTitle: narrative.narrative_name,
+    summary: narrative.narrative_summary,
+    claim: narrative.headline_claim,
+    kind: 'narrative',
+  });
+  const displayName = statement.headline;
+  const explanation = statement.detail || getNarrativeExplanation(narrative);
+  const storyLabel = formatStoryLabel(narrative.narrative_id);
+  const displayTopicNumber = cleanParentTrendId && !Number.isNaN(Number(cleanParentTrendId))
+    ? String(Number(cleanParentTrendId))
+    : cleanParentTrendId;
+  const cleanParentTrendTitle = parentTrend?.trend_name
+    ? formatHumanHeadline(parentTrend.trend_name, parentTrend.trend_summary, parentTrend.representative_keywords, { kind: 'trend' })
+    : '';
 
   return (
     <div className="space-y-6 sm:space-y-8 font-sans pb-10">
       {/* 1. Page Header */}
       <PageHeader
         title={displayName}
-        description={`Authoritative 4G narrative dossier for ${narrative.narrative_id}`}
+        description={`${storyLabel} • Tracked across ${narrative.data_coverage.message_count.toLocaleString()} posts from ${narrative.data_coverage.channel_count} sources`}
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -171,13 +190,13 @@ export const NarrativeDetailPage: React.FC = () => {
               leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
               onClick={() => {
                 if (parentTrendTarget) {
-                  navigate(`/trends/${parentTrendTarget}`);
+                  navigate(resolveAppRoute(`/trends/${parentTrendTarget}`, location.pathname));
                 } else {
-                  navigate('/narratives');
+                  navigate(resolveAppRoute('/narratives', location.pathname));
                 }
               }}
             >
-              {parentTrendTarget ? `Trend #${cleanParentTrendId}` : 'Narratives'}
+              {parentTrendTarget ? `Topic #${displayTopicNumber}` : 'All Stories'}
             </Button>
 
             <Button
@@ -186,7 +205,7 @@ export const NarrativeDetailPage: React.FC = () => {
               leftIcon={isWatching ? <Check className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               onClick={handleToggleWatch}
             >
-              {isWatching ? 'Tracking' : 'Track Candidate'}
+              {isWatching ? 'Following' : 'Follow Story'}
             </Button>
           </div>
         }
@@ -196,68 +215,62 @@ export const NarrativeDetailPage: React.FC = () => {
       <div className="p-6 sm:p-8 rounded-[30px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs space-y-5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-mono text-[11px] font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-3 py-1 rounded-full border border-rose-200/70 dark:border-rose-900/50 uppercase">
-              {narrative.narrative_id.toUpperCase()}
+            <span className="font-mono text-[11px] font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-3 py-1 rounded-full border border-rose-200/70 dark:border-rose-900/50">
+              {storyLabel}
             </span>
             {narrative.is_dominant ? (
-              <span className="text-[11px] font-bold px-3 py-1 rounded-full border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-900/40 uppercase font-mono">
-                Dominant Viewpoint
+              <span className="text-[11px] font-bold px-3 py-1 rounded-full border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200/60 dark:border-emerald-900/40 font-mono">
+                Main Angle
               </span>
             ) : narrative.is_dominant === false ? (
-              <span className="text-[11px] font-bold px-3 py-1 rounded-full border bg-slate-100 dark:bg-slate-800/40 text-slate-600 dark:text-slate-400 border-slate-200/60 dark:border-slate-700/40 uppercase font-mono">
-                Alternative Perspective
+              <span className="text-[11px] font-bold px-3 py-1 rounded-full border bg-slate-100 dark:bg-slate-800/40 text-slate-600 dark:text-slate-400 border-slate-200/60 dark:border-slate-700/40 font-mono">
+                Other Angle
               </span>
             ) : null}
             {parentTrendTarget && (
               <button
                 type="button"
-                onClick={() => navigate(`/trends/${parentTrendTarget}`)}
+                onClick={() => navigate(resolveAppRoute(`/trends/${parentTrendTarget}`, location.pathname))}
                 className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#2F65F6] dark:text-[#93C5FD] bg-blue-50/80 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 px-3 py-1 rounded-full border border-blue-200/70 dark:border-blue-900/40 transition-colors cursor-pointer"
-                title={`Inspect Parent Trend #${cleanParentTrendId}`}
+                title={`Open Topic #${displayTopicNumber}`}
               >
                 <Radio className="w-3 h-3 text-[#2F65F6] dark:text-[#93C5FD]" />
-                <span>Parent Trend #{cleanParentTrendId}{parentTrend?.trend_name ? ` • ${parentTrend.trend_name}` : ''}</span>
+                <span>Topic #{displayTopicNumber}{cleanParentTrendTitle ? ` • ${cleanParentTrendTitle}` : ''}</span>
               </button>
             )}
           </div>
           <span className="text-[11px] font-mono text-[#8591A5] dark:text-slate-400">
-            Synthesized from {narrative.data_coverage.message_count.toLocaleString()} messages across {narrative.data_coverage.channel_count} discovery channels
+            Observed across {narrative.data_coverage.message_count.toLocaleString()} posts in {narrative.data_coverage.channel_count} sources
           </span>
-        </div>
-
-        <div>
-          <h2 className="text-[22px] sm:text-[26px] font-bold text-[#111727] dark:text-slate-100 tracking-tight leading-snug">
-            {displayName}
-          </h2>
-          <div className="text-[12px] font-mono text-[#8591A5] dark:text-slate-400 mt-1">
-            Claim Framing: <span className="text-slate-700 dark:text-slate-300">{narrative.headline_claim}</span>
-          </div>
         </div>
 
         <div className="p-5 sm:p-6 rounded-[22px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] space-y-2">
           <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2F65F6] dark:text-[#5878C7] flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5" />
-            <span>What this narrative represents</span>
+            <span>Additional Context</span>
           </div>
-          <p className="text-[13px] sm:text-[14px] text-[#334155] dark:text-slate-300 leading-relaxed font-sans">
+          <p className="text-[13.5px] sm:text-[14.5px] text-[#334155] dark:text-slate-300 leading-relaxed font-sans">
             {explanation}
           </p>
         </div>
 
         {narrative.sibling_narrative_ids && narrative.sibling_narrative_ids.length > 0 && (
           <div className="pt-2 border-t border-slate-100 dark:border-[#252B32] flex items-center gap-2 flex-wrap text-[12px]">
-            <span className="text-[#8591A5] dark:text-slate-400 font-medium">Alternative Perspectives for this Trend:</span>
-            {narrative.sibling_narrative_ids.map((sibId) => (
-              <button
-                key={sibId}
-                type="button"
-                onClick={() => navigate(`/narratives/${sibId}?trend=${encodeURIComponent(parentTrendTarget)}`)}
-                className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#111727] dark:text-white bg-[#F5F1E5] dark:bg-[#1E2229] hover:border-amber-400 dark:hover:border-amber-500/50 px-3 py-1 rounded-full border border-[#E5DFD3] dark:border-[#2D333F] transition-all cursor-pointer shadow-xs"
-              >
-                <span>{sibId.toUpperCase()}</span>
-                <ArrowUpRight className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-              </button>
-            ))}
+            <span className="text-[#8591A5] dark:text-slate-400 font-medium">Other angles in this topic:</span>
+            {narrative.sibling_narrative_ids.map((sibId) => {
+              const sibDisplay = formatStoryLabel(sibId);
+              return (
+                <button
+                  key={sibId}
+                  type="button"
+                  onClick={() => navigate(resolveAppRoute(`/narratives/${sibId}?trend=${encodeURIComponent(parentTrendTarget)}`, location.pathname))}
+                  className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#111727] dark:text-white bg-[#F5F1E5] dark:bg-[#1E2229] hover:border-amber-400 dark:hover:border-amber-500/50 px-3 py-1 rounded-full border border-[#E5DFD3] dark:border-[#2D333F] transition-all cursor-pointer shadow-xs"
+                >
+                  <span>{sibDisplay}</span>
+                  <ArrowUpRight className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -265,27 +278,23 @@ export const NarrativeDetailPage: React.FC = () => {
       {/* Metadata Pill Banner */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5 rounded-full border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md text-[13px] font-sans text-[#64748B] dark:text-slate-400 shadow-xs">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="text-[#111727] dark:text-slate-200 uppercase font-bold text-[11px] font-mono bg-[#EEF1F8] dark:bg-[#12161C] px-3 py-1 rounded-full border border-slate-200/60 dark:border-[#2B323A]">
-            {narrative.narrative_id}
-          </span>
-          <span className="text-slate-300 dark:text-slate-700">•</span>
           <span
             className={`text-[11px] font-bold px-3 py-1 rounded-full border ${tierBadge.bg} ${tierBadge.text} ${tierBadge.border}`}
           >
-            {tierBadge.label} Priority
+            {tierBadge.label} Attention
           </span>
           <span className="text-slate-300 dark:text-slate-700">•</span>
           <span
             className={`text-[11px] font-semibold px-3 py-1 rounded-full ${densityBadge.bg} ${densityBadge.text}`}
             title={EVIDENCE_DENSITY_WORDING.tooltip}
           >
-            {densityBadge.label} Coverage
+            {densityBadge.label} Evidence
           </span>
           {narrative.is_cross_source && (
             <>
               <span className="text-slate-300 dark:text-slate-700">•</span>
               <span className="text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/50 px-3 py-1 rounded-full">
-                Cross-Source ({narrative.distinct_sources_count || 2} channels)
+                {narrative.distinct_sources_count || 2} Sources
               </span>
             </>
           )}
@@ -293,15 +302,7 @@ export const NarrativeDetailPage: React.FC = () => {
             <>
               <span className="text-slate-300 dark:text-slate-700">•</span>
               <span className="text-[11px] font-semibold text-purple-800 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-900/50 px-3 py-1 rounded-full">
-                Cross-Domain ({narrative.distinct_domains_count || 2} domains)
-              </span>
-            </>
-          )}
-          {narrative.quality_classification && (
-            <>
-              <span className="text-slate-300 dark:text-slate-700">•</span>
-              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-[#1D232A] border border-slate-200 dark:border-[#2B323A] px-3 py-1 rounded-full uppercase tracking-wider">
-                {narrative.quality_classification.replace(/_/g, ' ')}
+                {narrative.distinct_domains_count || 2} Domains
               </span>
             </>
           )}
@@ -310,11 +311,11 @@ export const NarrativeDetailPage: React.FC = () => {
               <span className="text-slate-300 dark:text-slate-700">•</span>
               <button
                 type="button"
-                onClick={() => navigate(`/trends/${parentTrendTarget}`)}
+                onClick={() => navigate(resolveAppRoute(`/trends/${parentTrendTarget}`, location.pathname))}
                 className="inline-flex items-center gap-1 font-semibold text-[#2F65F6] dark:text-[#93C5FD] hover:underline cursor-pointer"
               >
                 <Radio className="w-3 h-3" />
-                <span>Parent Trend #{cleanParentTrendId}{parentTrend?.trend_name ? ` (${parentTrend.trend_name})` : ''}</span>
+                <span>Topic #{displayTopicNumber}{cleanParentTrendTitle ? ` (${cleanParentTrendTitle})` : ''}</span>
               </button>
             </>
           )}
@@ -323,38 +324,38 @@ export const NarrativeDetailPage: React.FC = () => {
         <div className="flex items-center gap-3 text-[12px]">
           <span className="inline-flex items-center gap-1 text-[#475569] dark:text-slate-300">
             <Layers className="w-3.5 h-3.5 text-slate-400" />
-            <span><strong className="text-[#111727] dark:text-slate-100 font-mono">{narrative.data_coverage.message_count.toLocaleString()}</strong> messages</span>
+            <span><strong className="text-[#111727] dark:text-slate-100 font-mono">{narrative.data_coverage.message_count.toLocaleString()}</strong> posts</span>
           </span>
           {narrative.first_observed_at && (
             <>
               <span className="text-slate-300 dark:text-slate-700">•</span>
               <span className="inline-flex items-center gap-1 font-mono text-[#64748B] dark:text-slate-400">
                 <Clock className="w-3.5 h-3.5 text-slate-400" />
-                <span>First: {new Date(narrative.first_observed_at).toLocaleDateString()}</span>
+                <span>Started {new Date(narrative.first_observed_at).toLocaleDateString()}</span>
               </span>
             </>
           )}
         </div>
       </div>
 
-      {/* 2. Primary 4G Composite Scoring Breakdown */}
+      {/* 2. Impact Score Breakdown */}
       <section className="p-6 md:p-8 rounded-[30px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs space-y-6 transition-all">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-[#252B32] pb-5">
           <div>
             <div className="text-[11px] font-bold text-[#8591A5] dark:text-slate-400 uppercase tracking-wider">
-              Frozen 4G Composite Index
+              Story Impact Breakdown
             </div>
             <h3 className="text-[20px] font-bold text-[#111727] dark:text-slate-100 mt-0.5 tracking-tight">
-              Priority Signal Score
+              Overall Impact Score
             </h3>
             <p className="text-[13px] text-[#64748B] dark:text-slate-400 mt-0.5">
-              Strictly backend-calculated ranking signal (Spread 30%, Coordination 30%, Observed Reach 20%, Friction 20%).
+              Measures how widely this story is spreading, how synchronized posts are, audience reach, and level of pushback.
             </p>
           </div>
 
           <div className="p-5 rounded-[24px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/80 dark:border-[#282F3A] text-right shrink-0 shadow-xs">
             <div className="text-[10px] font-bold text-[#8591A5] dark:text-slate-400 uppercase tracking-wider">
-              Composite Value
+              Impact Score
             </div>
             <div className="font-mono text-[36px] font-black text-[#111727] dark:text-slate-100 tracking-tight leading-none mt-1">
               <AnimatedNumber value={narrative.priority_signal_score} decimals={3} />
@@ -545,7 +546,17 @@ export const NarrativeDetailPage: React.FC = () => {
             </div>
             <div className="text-[12px] text-[#64748B] dark:text-slate-400 space-y-1">
               <div>Channels observed: <strong className="text-[#111727] dark:text-slate-200 font-mono">{narrative.data_coverage.channel_count}</strong></div>
-              <div>Duration: <strong className="text-[#111727] dark:text-slate-200 font-mono">{(narrative.data_coverage.timespan_seconds / 3600).toFixed(1)} hours</strong></div>
+              <div>
+                Duration:{' '}
+                <strong className="text-[#111727] dark:text-slate-200 font-mono">
+                  {(() => {
+                    const hrs = narrative.data_coverage.timespan_seconds / 3600;
+                    if (hrs >= 720) return `${Math.round(hrs / 730)} months (${Math.round(hrs / 24)} days)`;
+                    if (hrs >= 48) return `${Math.round(hrs / 24)} days`;
+                    return `${hrs.toFixed(1)} hours`;
+                  })()}
+                </strong>
+              </div>
               <div>Views data coverage: <strong className="text-[#111727] dark:text-slate-200">{narrative.data_coverage.has_views_coverage ? 'Present' : 'Sparse'}</strong></div>
             </div>
           </div>
@@ -603,17 +614,20 @@ export const NarrativeDetailPage: React.FC = () => {
           </div>
           {narrative.key_entities && narrative.key_entities.length > 0 ? (
             <div className="flex flex-wrap gap-2 pt-1">
-              {narrative.key_entities.map((entity, i) => (
-                <span
-                  key={i}
-                  className="px-3.5 py-1.5 rounded-full bg-[#FAFBFD] dark:bg-[#151921] text-[#111727] dark:text-slate-200 text-[12px] font-mono font-medium border border-slate-200/80 dark:border-[#282F3A] shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
-                >
-                  {entity}
-                </span>
-              ))}
+              {narrative.key_entities
+                .map((entity) => entity.replace(/^(domain:|hashtag:|handle:|gazetteer_geo:|gazetteer_org:)/i, '').trim())
+                .filter((clean, idx, arr) => clean.length >= 3 && !/(\+18|\bcom\s*\+)/i.test(clean) && arr.findIndex((x) => x.toLowerCase() === clean.toLowerCase()) === idx)
+                .map((entity, i) => (
+                  <span
+                    key={i}
+                    className="px-3.5 py-1.5 rounded-full bg-[#FAFBFD] dark:bg-[#151921] text-[#111727] dark:text-slate-200 text-[12px] font-mono font-medium border border-slate-200/80 dark:border-[#282F3A] shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+                  >
+                    {entity}
+                  </span>
+                ))}
             </div>
           ) : (
-            <p className="text-[13px] text-[#8591A5] dark:text-slate-400">No entities extracted for this candidate cluster.</p>
+            <p className="text-[13px] text-[#8591A5] dark:text-slate-400">No entities extracted for this story.</p>
           )}
         </div>
 
@@ -621,35 +635,39 @@ export const NarrativeDetailPage: React.FC = () => {
         <div className="p-6 md:p-8 rounded-[30px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs space-y-4 transition-all">
           <div className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-[#2F65F6] dark:text-[#5878C7]" />
-            <h4 className="text-[15px] font-bold text-[#111727] dark:text-slate-100">Broadcasting Channels & Feeds</h4>
+            <h4 className="text-[15px] font-bold text-[#111727] dark:text-slate-100">Channels Covering This Story</h4>
           </div>
           {narrative.broadcasting_channels && narrative.broadcasting_channels.length > 0 ? (
             <div className="flex flex-wrap gap-2 pt-1">
-              {narrative.broadcasting_channels.map((ch, i) => (
-                <span
-                  key={i}
-                  className="px-3.5 py-1.5 rounded-full bg-blue-50/60 dark:bg-blue-950/30 text-[#2F65F6] dark:text-[#93C5FD] text-[12px] font-mono font-semibold border border-blue-200/60 dark:border-blue-900/40 shadow-2xs"
-                >
-                  {ch}
-                </span>
-              ))}
+              {narrative.broadcasting_channels.map((ch, i) => {
+                const info = resolveChannelInfo(ch);
+                return (
+                  <span
+                    key={i}
+                    className="px-3.5 py-1.5 rounded-full bg-blue-50/60 dark:bg-blue-950/30 text-[#2F65F6] dark:text-[#93C5FD] text-[12px] font-medium border border-blue-200/60 dark:border-blue-900/40 shadow-2xs"
+                    title={info.handle}
+                  >
+                    {info.title}
+                  </span>
+                );
+              })}
             </div>
           ) : (
-            <p className="text-[13px] text-[#8591A5] dark:text-slate-400">Channel distribution not available in summary.</p>
+            <p className="text-[13px] text-[#8591A5] dark:text-slate-400">Channel list unavailable for this summary.</p>
           )}
 
           {narrative.domains_represented && narrative.domains_represented.length > 0 && (
             <div className="pt-3 border-t border-slate-100 dark:border-[#252B32] space-y-2">
               <div className="text-[11px] font-bold text-[#8591A5] dark:text-slate-400 uppercase tracking-wider">
-                Strategic Domains Represented
+                Topic Communities Covered
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {narrative.domains_represented.map((dom, i) => (
                   <span
                     key={i}
-                    className="px-3 py-1 rounded-full bg-purple-50/60 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-900/40 text-[11px] font-mono font-semibold"
+                    className="px-3 py-1 rounded-full bg-purple-50/60 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-900/40 text-[11px] font-semibold"
                   >
-                    {dom}
+                    {dom.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                   </span>
                 ))}
               </div>
@@ -691,10 +709,10 @@ export const NarrativeDetailPage: React.FC = () => {
           <Button
             variant="primary"
             size="sm"
-            onClick={() => navigate(`/propagation?cascade=${narrative.narrative_id}`)}
+            onClick={() => navigate(resolveAppRoute(`/propagation?cascade=${narrative.narrative_id}`, location.pathname))}
             rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
           >
-            Explore in Propagation Engine
+            View Spread Map
           </Button>
         </div>
 
@@ -705,7 +723,7 @@ export const NarrativeDetailPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                 <Send className="w-3.5 h-3.5" />
-                Origin Broadcasts
+                First Seen In
               </span>
               <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50">
                 {(narrative.origin_channels || []).length || (narrative.domains_represented || []).length} sources
@@ -734,31 +752,31 @@ export const NarrativeDetailPage: React.FC = () => {
               ) : (
                 <div className="p-3 rounded-[16px] bg-white dark:bg-[#181C22] border border-slate-200/80 dark:border-[#2B323D] text-[12px] text-[#64748B] dark:text-slate-400">
                   {narrative.domains_represented && narrative.domains_represented.length > 0
-                    ? narrative.domains_represented.map((d) => `Domain: ${d}`).join(', ')
-                    : 'Discovered in cross-platform stream'}
+                    ? narrative.domains_represented.join(', ')
+                    : 'Monitored public channels'}
                 </div>
               )}
             </div>
           </div>
 
-          {/* 2. Semantic Cluster Genesis */}
+          {/* 2. Related Topic */}
           <div className="p-5 rounded-[24px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2F65F6] dark:text-[#5878C7] flex items-center gap-1.5">
                 <Tag className="w-3.5 h-3.5" />
-                Parent Trend
+                Main Topic
               </span>
               <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-[#2F65F6] dark:text-[#93C5FD] border border-blue-200 dark:border-blue-900/50">
-                TREND #{cleanParentTrendId || narrative.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}
+                Topic #{displayTopicNumber || narrative.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}
               </span>
             </div>
 
             <div className="p-3 rounded-[16px] bg-white dark:bg-[#181C22] border border-slate-200/80 dark:border-[#2B323D] shadow-xs space-y-1.5">
               <div className="text-[13px] font-bold text-[#111727] dark:text-slate-100">
-                {parentTrend?.trend_name || `Synthesized Trend #${cleanParentTrendId || narrative.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}`}
+                {cleanParentTrendTitle || `Topic #${displayTopicNumber || narrative.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}`}
               </div>
               <p className="text-[11px] text-[#64748B] dark:text-slate-400 line-clamp-2">
-                {parentTrend?.trend_summary || `Evaluated from ${narrative.data_coverage.message_count} messages across ${narrative.data_coverage.channel_count} discovery channels.`}
+                {parentTrend?.trend_summary ? formatHumanHeadline(parentTrend.trend_name, parentTrend.trend_summary, parentTrend.representative_keywords, { kind: 'trend' }) : `Based on ${narrative.data_coverage.message_count} posts across ${narrative.data_coverage.channel_count} channels.`}
               </p>
               <div className="flex flex-wrap gap-1 pt-1">
                 {(narrative.key_entities || []).slice(0, 3).map((e) => (
@@ -766,7 +784,7 @@ export const NarrativeDetailPage: React.FC = () => {
                     key={e}
                     className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/40"
                   >
-                    {e.replace(/^(domain:|hashtag:|gazetteer_geo:)/, '')}
+                    {e.replace(/^(domain:|hashtag:|handle:|gazetteer_geo:|gazetteer_org:)/i, '')}
                   </span>
                 ))}
               </div>
@@ -778,10 +796,10 @@ export const NarrativeDetailPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 flex items-center gap-1.5">
                 <Radio className="w-3.5 h-3.5" />
-                Broadcasters
+                Shared By
               </span>
               <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-900/50">
-                {(narrative.broadcasting_channels || []).length} broadcasters
+                {(narrative.broadcasting_channels || []).length} channels
               </span>
             </div>
 
@@ -806,7 +824,7 @@ export const NarrativeDetailPage: React.FC = () => {
                 })
               ) : (
                 <div className="p-3 rounded-[16px] bg-white dark:bg-[#181C22] border border-slate-200/80 dark:border-[#2B323D] text-[12px] text-[#64748B] dark:text-slate-400">
-                  Broadcast primarily within primary discovery channel
+                  Mostly discussed within its original source channel
                 </div>
               )}
             </div>
@@ -814,26 +832,26 @@ export const NarrativeDetailPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 5. Representative Centroid Messages / Evidence Excerpts */}
+      {/* 5. Example Posts */}
       <section className="p-6 md:p-8 rounded-[30px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs space-y-5 transition-all">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#252B32] pb-4">
           <div className="flex items-center gap-2.5">
             <MessageSquare className="w-5 h-5 text-[#2F65F6] dark:text-[#5878C7]" />
             <div>
               <h3 className="text-[17px] font-bold text-[#111727] dark:text-slate-100">
-                Representative Centroid Messages & Excerpts
+                Sample Posts From This Story
               </h3>
               <p className="text-[12px] text-[#8591A5] dark:text-slate-400 font-medium mt-0.5">
-                Backend-identified nearest-to-centroid observational posts for this candidate cluster
+                Representative messages that capture what channels are saying
               </p>
             </div>
           </div>
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => navigate(`/explorer?topicId=${narrative.promoted_from_topic_id}`)}
+            onClick={() => navigate(resolveAppRoute(`/explorer?topicId=${narrative.promoted_from_topic_id}`, location.pathname))}
           >
-            Explore in Corpus
+            Browse All Posts
           </Button>
         </div>
 
@@ -851,7 +869,7 @@ export const NarrativeDetailPage: React.FC = () => {
                 className="p-5 sm:p-6 rounded-[22px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] space-y-2 hover:bg-white dark:hover:bg-[#181C22] hover:border-amber-400/60 dark:hover:border-amber-500/40 hover:shadow-xs transition-all"
               >
                 <div className="text-[11px] font-mono text-amber-700 dark:text-amber-400 font-bold">
-                  CENTROID EXCERPT #{i + 1}
+                  Post #{i + 1}
                 </div>
                 <p className="text-[14px] text-[#334155] dark:text-slate-200 leading-relaxed font-sans pt-0.5">
                   "{excerpt}"
@@ -861,7 +879,7 @@ export const NarrativeDetailPage: React.FC = () => {
           </motion.div>
         ) : (
           <div className="p-8 rounded-[20px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/60 dark:border-[#252B32] text-center text-[13px] text-[#64748B] dark:text-slate-400">
-            No centroid message excerpts recorded for this candidate.
+            No sample posts recorded for this story.
           </div>
         )}
       </section>

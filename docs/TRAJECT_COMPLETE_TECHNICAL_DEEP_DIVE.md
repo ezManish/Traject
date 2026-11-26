@@ -6,7 +6,7 @@
 This document is the authoritative technical reverse-engineering reference and machine learning guide for **TRAJECT** (historically codenamed **TESSERA**). It is engineered for software engineers, ML practitioners, system architects, and team members preparing for technical presentations, university vivas, and evaluations (such as the Smart India Hackathon).
 
 > [!IMPORTANT]
-> **Source-of-Truth Hierarchy:** Whenever previous milestone summaries or architecture notes diverge from source code, **source code is the single source of truth**. All mathematical equations, thresholds, schema field names, and logic in this guide are directly grounded in the repository files at `D:\Projects\Traject`.
+> **Source-of-Truth Hierarchy:** Whenever previous milestone summaries or architecture notes diverge from source code, **source code is the single source of truth**. All mathematical equations, thresholds, schema field names, and logic in this guide are grounded in the repository files (written as an exhaustive Milestone 6F baseline deep dive; see [`COMPLETE_TECHNICAL_GUIDE.md`](COMPLETE_TECHNICAL_GUIDE.md) v3.0 for subsequent Milestones 7–9G covering Multi-Perspective Narrative Branching, 8A–8E Forecasting, Telegram Bot, and Dual-Persona RBAC, totaling **424 backend tests** and **46 frontend tests**).
 
 ---
 
@@ -34,7 +34,7 @@ This document is the authoritative technical reverse-engineering reference and m
 21. [Operational Freshness, Checkpoints & Stale Analytics Telemetry](#21-operational-freshness-checkpoints--stale-analytics-telemetry)
 22. [Backend Serving Architecture (FastAPI & Repository Layer)](#22-backend-serving-architecture-fastapi--repository-layer)
 23. [Real-Time Streaming & MTProto Event Push (Milestone 7A)](#23-real-time-streaming--mtproto-event-push-milestone-7a)
-24. [Frontend Architecture (React 19, TypeScript & Graph Visualizers)](#24-frontend-architecture-react-19-typescript--graph-visualizers)
+24. [Frontend Architecture (React 18, TypeScript & Graph Visualizers)](#24-frontend-architecture-react-19-typescript--graph-visualizers)
 25. [Conceptual Hierarchy: From Raw Post to Strategic Intelligence](#25-conceptual-hierarchy-from-raw-post-to-strategic-intelligence)
 26. [Physical Dataset State & Forensic Verification](#26-physical-dataset-state--forensic-verification)
 27. [Testing Architecture & Automated Quality Gates](#27-testing-architecture--automated-quality-gates)
@@ -164,8 +164,8 @@ flowchart TD
         COLL -.->|Live Ingestion Push| WS_MGR
     end
 
-    subgraph FRONTEND["7. React 19 Frontend Dashboard (Milestones 5B, 7A)"]
-        DASH["React 19 / Vite / Tailwind UI\n(Overview, Narratives, Topics, Explorer, Communities, Propagation)"]
+    subgraph FRONTEND["7. React 18 Frontend Dashboard (Milestones 5B, 7A)"]
+        DASH["React 18 / Vite / Tailwind UI\n(Overview, Narratives, Topics, Explorer, Communities, Propagation)"]
         LIVE_CTX["LiveStreamContext\n(Auto-reconnecting WebSocket client)"]
 
         FASTAPI --> DASH
@@ -200,7 +200,7 @@ sequenceDiagram
     participant Temp as 6E Temporal Lineage Engine
     participant Repo as ArtifactRepository (RAM)
     participant API as FastAPI Serving Route
-    participant UI as React 19 UI Dashboard
+    participant UI as React 18 UI Dashboard
 
     TG->>Telethon: Broadcasts message (ID 45475)
     Telethon->>Raw: Serializes raw payload dict to append-only JSONL
@@ -774,7 +774,7 @@ Implemented in `backend/app/services/live_collector_service.py` and `streaming_m
 
 ---
 
-## 24. Frontend Architecture (React 19, TypeScript & Graph Visualizers)
+## 24. Frontend Architecture (React 18, TypeScript & Graph Visualizers)
 
 ### Route Architecture (`frontend/src/app/routes.tsx`)
 Pages are lazy-loaded with code-splitting via `React.lazy()`:
@@ -822,7 +822,7 @@ Level 9: Strategic Operational Intelligence
 
 ## 26. Physical Dataset State & Forensic Verification
 
-All values verified directly from disk at `D:\Projects\Traject`:
+All values verified directly from disk in the repository (Milestone 6F snapshot baseline):
 
 ### 1. Parquet Dataset (`telegram_messages.parquet`)
 - **Total Records:** **6,058**
@@ -870,7 +870,7 @@ All values verified directly from disk at `D:\Projects\Traject`:
 
 ## 28. System Reproducibility & Local Run Guide
 
-All commands run from repository root `D:\Projects\Traject`:
+All commands run from the repository root:
 
 ### 1. Environment Activation
 ```powershell
@@ -892,9 +892,9 @@ backend\.venv\Scripts\python -m pytest backend/tests -v
 # Run 6A–6F dedicated validation tests (61 tests)
 backend\.venv\Scripts\python -m pytest backend/tests/test_telegram_multi_collector.py backend/tests/test_telegram_corpus_builder.py backend/tests/test_narrative_quality_validation.py backend/tests/test_telegram_incremental.py backend/tests/test_temporal_lineage.py backend/tests/test_6f_temporal_evolution.py -v
 
-# Run frontend tests (14 tests)
+# Run frontend tests (`node --test tests/*.test.js` -> 46 tests)
 cd frontend
-npm test -- --run
+npm test
 cd ..
 ```
 
@@ -915,7 +915,7 @@ backend\.venv\Scripts\python.exe backend/scripts/update_temporal_lineage.py --cu
 # Terminal 1: Start FastAPI backend (port 8000)
 backend\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --app-dir backend
 
-# Terminal 2: Start Vite frontend (port 5173)
+# Terminal 2: Start Vite frontend (port 3000)
 cd frontend
 npm run dev
 ```
@@ -944,7 +944,7 @@ npm run dev
 | **Twitter-RoBERTa** | Social sentiment classification | Pretrained on social text; recognizes slang, handles, and context | VADER / TextBlob | Rule-based lexicon tools fail on complex syntax, sarcasm, and modern social framing. |
 | **SQLite Cache** | Eliminates redundant ML computation | Embedded, zero-configuration disk cache keyed on SHA-256 hashes | Redis | Redis requires a separate running background server daemon. |
 | **FastAPI** | Serving analytics and REST endpoints | High performance, native async, automatic OpenAPI docs, Pydantic typing | Flask / Django | Flask lacks native async WebSocket support; Django is unnecessarily heavy for an artifact-serving API. |
-| **React 19 + Vite** | High-performance dashboard UI | Instantaneous HMR, TypeScript typing, modular component ecosystem | Next.js | Next.js adds unnecessary server-side rendering complexity for a client-side analytics dashboard. |
+| **React 18 + Vite** | High-performance dashboard UI | Instantaneous HMR, TypeScript typing, modular component ecosystem | Next.js | Next.js adds unnecessary server-side rendering complexity for a client-side analytics dashboard. |
 
 ---
 
@@ -1156,7 +1156,7 @@ In Snapshot $t$, this cluster is created as `lineage_000015` with state `NEW`. I
 >
 > Third, our **Temporal Lineage Engine (Milestones 6E and 6F)** solves the problem of tracking evolving narratives over time. Rather than mutating data in-place, our ML pipeline outputs immutable, timestamped JSON snapshots. Our deterministic lineage matcher links narrative clusters between snapshots using a bipartite Jaccard formula combining message overlap, channel overlap, and lexical entities. This tracks whether a narrative is newly emerging, persisting, weakening, disappearing, or reappearing. In Milestone 6F, we validated this across two real-world snapshots, successfully reconciling 1,162 persisting narratives, 3 weakening narratives, and 4 new clusters across 2,334 immutable audit events with 100% idempotency.
 >
-> Finally, our serving layer uses FastAPI to expose 18 REST endpoints and a real-time WebSocket stream, feeding our modern React 19 / Tailwind dashboard. The dashboard features real-time operational banners, priority triage queues, node-link propagation graphs in `@xyflow/react`, and narrative transition timelines.
+> Finally, our serving layer uses FastAPI to expose 18 REST endpoints and a real-time WebSocket stream, feeding our modern React 18 / Tailwind dashboard. The dashboard features real-time operational banners, priority triage queues, node-link propagation graphs in `@xyflow/react`, and narrative transition timelines.
 >
 > Everything you see is supported by **281 passing backend tests**, **14 frontend integration tests**, and zero committed secrets. Thank you, and I am now ready to take your questions or walk through a live demonstration."
 
@@ -1235,4 +1235,4 @@ In Snapshot $t$, this cluster is created as `lineage_000015` with state `NEW`. I
 | **Lineage Event Store (6E)** | **Operational (Real Data)** | Append-only event stream recording transitions with deterministic event IDs | `app/temporal/store.py` | Event-sourcing architecture, audit trail immutability, mathematical idempotency |
 | **FastAPI REST Serving (5A)**| **Operational (Real Data)** | In-memory artifact query engine serving 18 REST and WebSocket endpoints | `app/main.py`, `app/api/v1/*.py` | Async lifespan context, dependency injection, Pydantic response serialization |
 | **Real-Time Streaming (7A)** | **Operational (Real Data)** | Telethon MTProto event listener broadcasting live posts and alerts | `app/services/live_collector_service.py`| WebSocket duplex protocols, staggered jitter loops, fan-out event broadcasting |
-| **React 19 UI Dashboard** | **Operational (Real Data)** | Analyst triage dashboard with live counters, radar charts, and graph canvases| `frontend/src/pages/*.tsx` | React 19 hooks, code-splitting via `React.lazy`, `@xyflow/react` graph rendering |
+| **React 18 UI Dashboard** | **Operational (Real Data)** | Analyst triage dashboard with live counters, radar charts, and graph canvases| `frontend/src/pages/*.tsx` | React 18 hooks, code-splitting via `React.lazy`, `@xyflow/react` graph rendering |

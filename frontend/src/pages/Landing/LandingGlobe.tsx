@@ -19,7 +19,7 @@ export interface IntelLocation {
   indicatorColor: string;
 }
 
-// 8 Canonical Intelligence Hubs with concise, real location-specific trends
+// 8 Canonical Intelligence Hubs with concise domain intelligence topics
 const INTEL_LOCATIONS: IntelLocation[] = [
   {
     id: 'new_york',
@@ -28,7 +28,7 @@ const INTEL_LOCATIONS: IntelLocation[] = [
     countryCode: 'USA',
     lat: 40.7128,
     lon: -74.0060,
-    trend: 'Fed Rate Cut',
+    trend: 'Financial Cyber Risk',
     indicatorColor: '#f43f5e', // Rose
   },
   {
@@ -38,7 +38,7 @@ const INTEL_LOCATIONS: IntelLocation[] = [
     countryCode: 'GBR',
     lat: 51.5074,
     lon: -0.1278,
-    trend: 'Election Debate',
+    trend: 'Security Advisories',
     indicatorColor: '#38bdf8', // Sky Blue
   },
   {
@@ -48,7 +48,7 @@ const INTEL_LOCATIONS: IntelLocation[] = [
     countryCode: 'ARE',
     lat: 25.2048,
     lon: 55.2708,
-    trend: 'Oil Prices',
+    trend: 'Regional Aviation & Trade',
     indicatorColor: '#f59e0b', // Amber
   },
   {
@@ -58,7 +58,7 @@ const INTEL_LOCATIONS: IntelLocation[] = [
     countryCode: 'IND',
     lat: 28.6139,
     lon: 77.2090,
-    trend: 'Monsoon Alerts',
+    trend: 'Border & Cyber OSINT',
     indicatorColor: '#2dd4bf', // Teal
   },
   {
@@ -68,7 +68,7 @@ const INTEL_LOCATIONS: IntelLocation[] = [
     countryCode: 'SGP',
     lat: 1.3521,
     lon: 103.8198,
-    trend: 'Crypto Markets',
+    trend: 'Maritime Transit Watch',
     indicatorColor: '#34d399', // Emerald
   },
   {
@@ -78,7 +78,7 @@ const INTEL_LOCATIONS: IntelLocation[] = [
     countryCode: 'JPN',
     lat: 35.6762,
     lon: 139.6503,
-    trend: 'AI Regulation',
+    trend: 'AI & Chips Security',
     indicatorColor: '#a855f7', // Purple
   },
   {
@@ -88,7 +88,7 @@ const INTEL_LOCATIONS: IntelLocation[] = [
     countryCode: 'USA',
     lat: 37.7749,
     lon: -122.4194,
-    trend: 'AI Startups',
+    trend: 'Zero-Day Patches',
     indicatorColor: '#fbbf24', // Warm Gold
   },
   {
@@ -98,7 +98,7 @@ const INTEL_LOCATIONS: IntelLocation[] = [
     countryCode: 'USA',
     lat: 38.9072,
     lon: -77.0369,
-    trend: 'Trade Policy',
+    trend: 'Geopolitics & Sanctions',
     indicatorColor: '#60a5fa', // Blue
   },
 ];

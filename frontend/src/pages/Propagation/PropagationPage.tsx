@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
+import {
+  formatHumanHeadline,
+  formatStatementCard,
+  formatStoryLabel,
+  formatTopicLabel,
+  resolveAppRoute,
+} from '../../utils/narrativeIdentity';
 import {
   type Node,
   type Edge,
@@ -27,6 +34,8 @@ import {
 import { PageHeader } from '../../layout/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { Pagination } from '../../components/ui/Pagination';
+import { formatPriorityTierBadge } from '../../utils/telemetryFormatters';
 import { motion } from 'motion/react';
 import { staggerContainer, kpiCardEnter } from '../../utils/motion';
 import { AnimatedNumber } from '../../components/ui/AnimatedNumber';
@@ -47,6 +56,7 @@ import type {
 export const PropagationPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const cascadeFromUrl = searchParams.get('cascade');
 
   const [topics, setTopics] = useState<TopicSummaryResponse[]>([]);
@@ -57,6 +67,7 @@ export const PropagationPage: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [filterNarrativeId, setFilterNarrativeId] = useState<string>(cascadeFromUrl || 'all');
   const [viewMode, setViewMode] = useState<'graph' | 'list'>('graph');
+  const [listPage, setListPage] = useState(1);
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntityContext | null>(null);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -65,6 +76,12 @@ export const PropagationPage: React.FC = () => {
   const sortedNarratives = useMemo(() => {
     return narratives.slice().sort((a, b) => b.priority_signal_score - a.priority_signal_score);
   }, [narratives]);
+
+  const LIST_PAGE_SIZE = 15;
+  const listTotalPages = Math.max(1, Math.ceil(sortedNarratives.length / LIST_PAGE_SIZE));
+  const pagedListNarratives = useMemo(() => {
+    return sortedNarratives.slice((listPage - 1) * LIST_PAGE_SIZE, listPage * LIST_PAGE_SIZE);
+  }, [sortedNarratives, listPage]);
 
   const currentCascadeIdx = sortedNarratives.findIndex((n) => n.narrative_id === filterNarrativeId);
   const activeNarrative = currentCascadeIdx >= 0 ? sortedNarratives[currentCascadeIdx] : null;
@@ -129,19 +146,26 @@ export const PropagationPage: React.FC = () => {
         setFilterNarrativeId((prev) => (prev === 'all' || !prev ? sorted[0].narrative_id : prev));
       }
 
-      // Fetch detailed propagation features for each topic
+      // Fetch detailed propagation features for top topics + any topics referenced by top narratives
       const detailsMap: Record<string, TopicDetailData> = {};
+      const allTopicIdsToFetch = Array.from(
+        new Set([
+          ...topicsRes.data.map((t) => t.topic_id),
+          ...narrativesRes.data.map((n) => n.promoted_from_topic_id).filter(Boolean),
+        ])
+      );
       await Promise.all(
-        topicsRes.data.map(async (t) => {
+        allTopicIdsToFetch.map(async (tid) => {
           try {
-            const detailRes = await telemetryApi.getTopicById(t.topic_id);
-            detailsMap[t.topic_id] = detailRes.data;
+            const detailRes = await telemetryApi.getTopicById(tid);
+            detailsMap[tid] = detailRes.data;
           } catch (e) {
-            console.warn(`Could not load details for topic ${t.topic_id}:`, e);
+            console.warn(`Could not load details for topic ${tid}:`, e);
           }
         })
       );
       setTopicDetails(detailsMap);
+      setListPage(1);
     } catch (err) {
       console.error('Failed to load propagation telemetry:', err);
     } finally {
@@ -174,8 +198,16 @@ export const PropagationPage: React.FC = () => {
         narratives[0];
       if (!narrative) return;
 
-      const topic =
-        topics.find((t) => t.topic_id === narrative.promoted_from_topic_id) || topics[0];
+      const topicMatch = topics.find((t) => t.topic_id === narrative.promoted_from_topic_id);
+      const topicDetailMatch = topicDetails[narrative.promoted_from_topic_id];
+      const topic = topicMatch || (topicDetailMatch
+        ? {
+            topic_id: topicDetailMatch.topic_id,
+            cluster_label: topicDetailMatch.cluster_label,
+            message_count: topicDetailMatch.message_count,
+            representative_keywords: topicDetailMatch.representative_keywords,
+          }
+        : topics[0]);
 
       // Dynamically resolve real origin channels from narrative dossier
       const detail = narrativeDetailsCache[narrative.narrative_id];
@@ -246,7 +278,7 @@ export const PropagationPage: React.FC = () => {
           style: { stroke: '#10B981', strokeWidth: 1.75 },
           labelStyle: { fontSize: 10, fill: '#10B981', fontFamily: 'monospace', fontWeight: 600 },
           data: {
-            relationship: `${chan.title} ➔ Trend #${topic.topic_id.replace(/^topic_|^trend_/, '')}`,
+            relationship: `${chan.title} ➔ ${formatTopicLabel(topic.topic_id)}`,
             source: chan.title,
             target: topic.topic_id,
           },
@@ -267,14 +299,20 @@ export const PropagationPage: React.FC = () => {
       });
 
       // 3. Narrative Node (Col 3: x = 760)
+      const cleanNarTitle = formatHumanHeadline(
+        narrative.narrative_name,
+        narrative.narrative_summary,
+        undefined,
+        { kind: 'narrative' }
+      );
       generatedNodes.push({
         id: `narrative-${narrative.narrative_id}`,
         type: 'narrative',
         position: { x: 760, y: centerY - 55 },
         data: {
           narrativeId: narrative.narrative_id,
-          narrativeName: narrative.narrative_name || narrative.headline_claim,
-          headlineClaim: narrative.headline_claim,
+          narrativeName: cleanNarTitle,
+          headlineClaim: cleanNarTitle,
           priorityScore: narrative.priority_signal_score,
           priorityTier: narrative.priority_tier,
           promotedFromTopicId: narrative.promoted_from_topic_id,
@@ -293,7 +331,7 @@ export const PropagationPage: React.FC = () => {
         style: { stroke: '#2F65F6', strokeWidth: 2.5 },
         labelStyle: { fontSize: 10, fill: '#2F65F6', fontFamily: 'monospace', fontWeight: 700 },
         data: {
-          relationship: `Trend #${topic.topic_id.replace(/^topic_|^trend_/, '')} ➔ ${narrative.narrative_id}`,
+          relationship: `${formatTopicLabel(topic.topic_id)} ➔ ${formatStoryLabel(narrative.narrative_id)}`,
           source: topic.topic_id,
           target: narrative.narrative_id,
         },
@@ -342,7 +380,16 @@ export const PropagationPage: React.FC = () => {
         const baseY = row * 380 + 70;
         const centerY = baseY + 130;
 
-        const topic = topics.find((t) => t.topic_id === narrative.promoted_from_topic_id);
+        const topicMatch = topics.find((t) => t.topic_id === narrative.promoted_from_topic_id);
+        const topicDetailMatch = topicDetails[narrative.promoted_from_topic_id];
+        const topic = topicMatch || (topicDetailMatch
+          ? {
+              topic_id: topicDetailMatch.topic_id,
+              cluster_label: topicDetailMatch.cluster_label,
+              message_count: topicDetailMatch.message_count,
+              representative_keywords: topicDetailMatch.representative_keywords,
+            }
+          : undefined);
         const detail = narrativeDetailsCache[narrative.narrative_id];
         const origins = (detail?.origin_channels || ['1554189930']).slice(0, 2).map(resolveChannelInfo);
         const amps = (detail?.broadcasting_channels || ['1888348357']).slice(0, 2).map(resolveChannelInfo);
@@ -394,14 +441,20 @@ export const PropagationPage: React.FC = () => {
         }
 
         // narrative
+        const cleanMultiNarTitle = formatHumanHeadline(
+          narrative.narrative_name,
+          narrative.narrative_summary,
+          undefined,
+          { kind: 'narrative' }
+        );
         generatedNodes.push({
           id: `narrative-${narrative.narrative_id}`,
           type: 'narrative',
           position: { x: baseX + 690, y: centerY - 50 },
           data: {
             narrativeId: narrative.narrative_id,
-            narrativeName: narrative.narrative_name || narrative.headline_claim,
-            headlineClaim: narrative.headline_claim,
+            narrativeName: cleanMultiNarTitle,
+            headlineClaim: cleanMultiNarTitle,
             priorityScore: narrative.priority_signal_score,
             priorityTier: narrative.priority_tier,
             promotedFromTopicId: narrative.promoted_from_topic_id,
@@ -827,29 +880,39 @@ export const PropagationPage: React.FC = () => {
               aria-label="Select Cascade"
               className="text-[12px] font-medium py-1.5 px-3 rounded-xl border border-slate-200 dark:border-[#2B323A] bg-[#F8FAFD] dark:bg-[#1D232A] text-[#111727] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2F65F6]/30 font-mono shadow-xs max-w-[280px] sm:max-w-xs truncate cursor-pointer"
             >
-              <option value="all">⚡ All Discovered Cascades (Grid View - {narratives.length})</option>
-              {sortedNarratives.map((n, idx) => (
-                <option key={n.narrative_id} value={n.narrative_id}>
-                  #{idx + 1} [{n.priority_tier.toUpperCase()}] {n.narrative_id}: {n.headline_claim.slice(0, 42)}...
-                </option>
-              ))}
+              <option value="all">All Story Spread Views ({narratives.length})</option>
+              {sortedNarratives.map((n, idx) => {
+                const cleanTitle = formatHumanHeadline(
+                  n.narrative_name,
+                  n.narrative_summary || n.headline_claim,
+                  undefined,
+                  { kind: 'narrative' }
+                );
+                const shortTitle = cleanTitle.length > 52 ? `${cleanTitle.slice(0, 48).replace(/\s+\S*$/, '')}…` : cleanTitle;
+                return (
+                  <option key={n.narrative_id} value={n.narrative_id}>
+                    #{idx + 1} ({formatStoryLabel(n.narrative_id)}) — {shortTitle}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
           <div className="text-[12px] text-[#8591A5] dark:text-slate-400 flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5 text-[#2F65F6] dark:text-[#5878C7] shrink-0" />
-            <span className="hidden md:inline">Click any node or relationship link to inspect granular telemetry.</span>
+            <span className="hidden md:inline">Click any node or connection to inspect channel activity.</span>
           </div>
         </div>
 
-        {/* Quick Cascade Selection Pills (Top 5 Critical Flows) */}
+        {/* Quick Story Selection Pills (Top 5 Priority Flows) */}
         <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-100 dark:border-[#252B32]">
           <span className="text-[11px] font-mono font-bold uppercase text-slate-400 dark:text-slate-500 mr-1 select-none">
-            Quick Jump:
+            Top Stories:
           </span>
-          {sortedNarratives.slice(0, 5).map((n, idx) => {
+          {sortedNarratives.slice(0, 5).map((n) => {
             const isSelected = filterNarrativeId === n.narrative_id;
             const isCritical = n.priority_tier === 'critical';
+            const storyLabel = formatStoryLabel(n.narrative_id);
             return (
               <button
                 key={n.narrative_id}
@@ -861,8 +924,7 @@ export const PropagationPage: React.FC = () => {
                     : 'bg-slate-100/90 dark:bg-[#1D232A] text-[#475569] dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#252C35]'
                 }`}
               >
-                <span className={isSelected ? 'text-white/80' : 'text-slate-400'}>#{idx + 1}</span>
-                <span>{n.narrative_id}</span>
+                <span>{storyLabel}</span>
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
                     isCritical ? 'bg-rose-500' : 'bg-amber-500'
@@ -880,7 +942,7 @@ export const PropagationPage: React.FC = () => {
                 : 'bg-slate-100/90 dark:bg-[#1D232A] text-[#475569] dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#252C35]'
             }`}
           >
-            All Cascades (Grid View)
+            All Stories
           </button>
         </div>
       </div>
@@ -894,18 +956,15 @@ export const PropagationPage: React.FC = () => {
             : activeNarrativeDetail?.domains_represented && activeNarrativeDetail.domains_represented.length > 0
             ? activeNarrativeDetail.domains_represented.slice(0, 2).map((d) => ({
                 id: d,
-                title: `${d.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())} Feed`,
-                handle: `@${d}`,
-                category: 'Domain Source',
+                title: `${d.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} Channels`,
+                handle: `${d.replace(/_/g, ' ')} community`,
+                category: 'Topic Group',
                 platform: 'web' as const,
               }))
-            : [resolveChannelInfo('1554189930')];
+            : [];
 
         const rawAmps = activeNarrativeDetail?.broadcasting_channels?.filter(Boolean) || [];
-        const resolvedAmps =
-          rawAmps.length > 0
-            ? rawAmps.map(resolveChannelInfo)
-            : [resolveChannelInfo('1888348357')];
+        const resolvedAmps = rawAmps.length > 0 ? rawAmps.map(resolveChannelInfo) : [];
 
         const coord = activeNarrativeDetail?.coordination_signals;
 
@@ -915,7 +974,7 @@ export const PropagationPage: React.FC = () => {
               <div className="space-y-1.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-[12px] font-bold text-[#2F65F6] dark:text-[#5878C7] bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded border border-blue-200/50 dark:border-blue-900/40">
-                    Cascade {activeNarrative.narrative_id}
+                    {formatStoryLabel(activeNarrative.narrative_id)}
                   </span>
                   <span
                     className={`font-mono text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
@@ -926,10 +985,10 @@ export const PropagationPage: React.FC = () => {
                         : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900/50'
                     }`}
                   >
-                    {activeNarrative.priority_tier} Priority
+                    {activeNarrative.priority_tier.toUpperCase()}
                   </span>
                   <span className="text-[11px] font-mono text-[#8591A5] dark:text-slate-400">
-                    Signal Score: <strong className="text-[#111727] dark:text-slate-100 font-bold">{activeNarrative.priority_signal_score.toFixed(3)}</strong>
+                    Impact Score: <strong className="text-[#111727] dark:text-slate-100 font-bold">{activeNarrative.priority_signal_score.toFixed(3)}</strong>
                   </span>
 
                   {coord?.potential_syndication_spike && (
@@ -953,7 +1012,7 @@ export const PropagationPage: React.FC = () => {
                 </div>
 
                 <h2 className="text-[16px] sm:text-[17px] font-bold text-[#111727] dark:text-slate-100 tracking-tight leading-snug">
-                  {activeNarrative.headline_claim}
+                  {formatHumanHeadline(activeNarrative.narrative_name, activeNarrative.narrative_summary, undefined, { kind: 'narrative' })}
                 </h2>
               </div>
 
@@ -965,8 +1024,8 @@ export const PropagationPage: React.FC = () => {
                     setSelectedEntity({
                       type: 'narrative',
                       id: activeNarrative.narrative_id,
-                      title: activeNarrative.headline_claim,
-                      subtitle: `Promoted from Trend #${(activeNarrative.promoted_from_topic_id || '').replace(/^topic_|^trend_/, '')}`,
+                      title: formatHumanHeadline(activeNarrative.narrative_name, activeNarrative.narrative_summary, undefined, { kind: 'narrative' }),
+                      subtitle: `Topic #${(activeNarrative.promoted_from_topic_id || '').replace(/^topic_|^trend_/, '')}`,
                       priorityScore: activeNarrative.priority_signal_score,
                       priorityTier: activeNarrative.priority_tier,
                       messageCount: activeNarrative.message_count,
@@ -977,16 +1036,16 @@ export const PropagationPage: React.FC = () => {
                   }}
                   leftIcon={<Info className="w-3.5 h-3.5 text-[#2F65F6]" />}
                 >
-                  Inspect Telemetry
+                  Inspect Metrics
                 </Button>
 
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => navigate(`/narratives/${activeNarrative.narrative_id}`)}
+                  onClick={() => navigate(resolveAppRoute(`/narratives/${activeNarrative.narrative_id}`, location.pathname))}
                   rightIcon={<ExternalLink className="w-3.5 h-3.5" />}
                 >
-                  Narrative Dossier
+                  Story Details
                 </Button>
               </div>
             </div>
@@ -1011,10 +1070,10 @@ export const PropagationPage: React.FC = () => {
               <div className="p-3 rounded-xl bg-[#F8FAFD] dark:bg-[#13171C] border border-slate-200/60 dark:border-[#252B32] space-y-1">
                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#2F65F6] dark:text-[#5878C7] flex items-center gap-1">
                   <Hash className="w-3 h-3" />
-                  Parent Trend
+                  Parent Topic
                 </span>
                 <div className="text-[13px] font-bold text-[#111727] dark:text-slate-100 truncate">
-                  Trend #{activeNarrative.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}
+                  {formatTopicLabel(activeNarrative.promoted_from_topic_id)}
                 </div>
                 <div className="text-[11px] font-mono text-[#8591A5] truncate">
                   {activeTopic?.representative_keywords?.slice(0, 3).map((k) => k.keyword).join(', ') || 'Clustered discourse'}
@@ -1083,85 +1142,162 @@ export const PropagationPage: React.FC = () => {
           />
         </div>
       ) : (
-        /* Accessible Mobile / Tablet Card View */
+        /* Structured Cascade List View */
         <div className="space-y-4">
-          {narratives.map((n) => {
+          {listTotalPages > 1 && (
+            <Pagination
+              page={listPage}
+              totalPages={listTotalPages}
+              totalItems={sortedNarratives.length}
+              pageSize={LIST_PAGE_SIZE}
+              itemLabel="cascades"
+              onPageChange={setListPage}
+            />
+          )}
+
+          {pagedListNarratives.map((n) => {
             const topic = topicDetails[n.promoted_from_topic_id];
-            const originChannels = topic?.propagation?.unique_origin_channels || [];
-            const amplifyingChannels = topic?.propagation?.unique_amplifying_channels || [];
+            const detail = narrativeDetailsCache[n.narrative_id];
+            const rawOrigins =
+              detail?.origin_channels?.filter(Boolean) ||
+              topic?.propagation?.unique_origin_channels?.filter(Boolean) ||
+              [];
+            const resolvedOriginChannels = rawOrigins.map(resolveChannelInfo);
+            const rawAmps =
+              detail?.broadcasting_channels?.filter(Boolean) ||
+              n.broadcasting_channels?.filter(Boolean) ||
+              topic?.propagation?.unique_amplifying_channels?.filter(Boolean) ||
+              [];
+            const resolvedAmpChannels = rawAmps.map(resolveChannelInfo);
+            const storyLabel = formatStoryLabel(n.narrative_id);
+            const topicLabel = formatTopicLabel(n.promoted_from_topic_id);
+            const tierBadge = formatPriorityTierBadge(n.priority_tier);
+            const statement = formatStatementCard({
+              rawTitle: n.narrative_name,
+              summary: n.narrative_summary,
+              claim: n.headline_claim,
+              kind: 'narrative',
+            });
+            const isSelected = filterNarrativeId === n.narrative_id;
 
             return (
               <div
                 key={n.narrative_id}
-                className="p-6 rounded-[20px] bg-white dark:bg-[#171C22] border border-slate-200/80 dark:border-[#252B32] shadow-dashboard space-y-4"
+                className={`p-5 sm:p-6 rounded-[22px] bg-white dark:bg-[#171C22] border shadow-dashboard space-y-4 transition-colors ${
+                  isSelected
+                    ? 'border-[#2F65F6] ring-2 ring-[#2F65F6]/15'
+                    : 'border-slate-200/80 dark:border-[#252B32]'
+                }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-bold text-[#2F65F6] dark:text-[#93C5FD]">
-                        {n.narrative_id}
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-[11px] font-bold text-[#2F65F6] dark:text-[#93C5FD] bg-blue-50 dark:bg-blue-950/40 px-2.5 py-0.5 rounded-full border border-blue-200/70 dark:border-blue-900/40">
+                        {storyLabel}
                       </span>
-                      <span className="text-slate-300 dark:text-slate-700">•</span>
+                      <span
+                        className={`font-mono text-[10.5px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${tierBadge.bg} ${tierBadge.text} ${tierBadge.border}`}
+                      >
+                        {tierBadge.label}
+                      </span>
                       <span className="font-mono text-[11px] text-[#64748B] dark:text-slate-400">
-                        Trend #{n.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}
+                        • {topicLabel}
                       </span>
+                      {n.viewpoint_stance && (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 capitalize">
+                          {n.viewpoint_stance} stance
+                        </span>
+                      )}
                     </div>
-                    <h3 className="text-[15px] font-bold text-[#111727] dark:text-slate-100 mt-1">
-                      {n.headline_claim}
+                    <h3 className="text-[16px] font-bold text-[#111727] dark:text-slate-100 mt-1.5 leading-snug">
+                      {statement.headline}
                     </h3>
+                    {statement.detail && (
+                      <p className="text-[13px] text-[#64748B] dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                        {statement.detail}
+                      </p>
+                    )}
                   </div>
-                  <span className="font-mono text-[11px] font-bold uppercase px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 shrink-0">
-                    {n.priority_tier}
-                  </span>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<Network className="w-3.5 h-3.5 text-[#2F65F6]" />}
+                      onClick={() => {
+                        handleSelectCascade(n.narrative_id);
+                        setViewMode('graph');
+                      }}
+                    >
+                      View Flow
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      rightIcon={<ExternalLink className="w-3.5 h-3.5" />}
+                      onClick={() =>
+                        navigate(
+                          resolveAppRoute(
+                            `/narratives/${n.narrative_id}?trend=${encodeURIComponent(n.promoted_from_topic_id)}`,
+                            location.pathname
+                          )
+                        )
+                      }
+                    >
+                      Details
+                    </Button>
+                  </div>
                 </div>
 
                 {/* Cascade Steps */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 rounded-[16px] bg-[#F8FAFD] dark:bg-[#13171C] border border-slate-200/60 dark:border-[#252B32] text-[12px]">
                   <div>
-                    <span className="font-mono text-[11px] font-bold text-[#8591A5] dark:text-slate-400 uppercase block mb-1">
+                    <span className="font-mono text-[10.5px] font-bold text-[#8591A5] dark:text-slate-400 uppercase block mb-1.5">
                       1. Origin Channels
                     </span>
-                    <div className="flex flex-wrap gap-1">
-                      {originChannels.length > 0 ? (
-                        originChannels.map((c) => (
+                    <div className="flex flex-wrap gap-1.5">
+                      {resolvedOriginChannels.length > 0 ? (
+                        resolvedOriginChannels.slice(0, 4).map((chan) => (
                           <span
-                            key={c}
-                            className="font-mono px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50 text-[11px]"
+                            key={chan.id}
+                            title={chan.handle}
+                            className="font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50 text-[11px]"
                           >
-                            {c}
+                            {chan.title}
                           </span>
                         ))
                       ) : (
-                        <span className="text-[#8591A5] dark:text-slate-500">None recorded</span>
+                        <span className="text-[#8591A5] dark:text-slate-500">Direct cluster post</span>
                       )}
                     </div>
                   </div>
 
                   <div>
-                    <span className="font-mono text-[11px] font-bold text-[#8591A5] dark:text-slate-400 uppercase block mb-1">
+                    <span className="font-mono text-[10.5px] font-bold text-[#8591A5] dark:text-slate-400 uppercase block mb-1.5">
                       2. Cluster Signal
                     </span>
                     <div className="font-mono text-[12px] text-[#111727] dark:text-slate-100">
-                      Score: <strong>{n.priority_signal_score.toFixed(3)}</strong> • {n.message_count.toLocaleString()} msgs
+                      Impact: <strong>{n.priority_signal_score.toFixed(3)}</strong> • {n.message_count.toLocaleString()} posts
                     </div>
                   </div>
 
                   <div>
-                    <span className="font-mono text-[11px] font-bold text-[#8591A5] dark:text-slate-400 uppercase block mb-1">
-                      3. Amplification
+                    <span className="font-mono text-[10.5px] font-bold text-[#8591A5] dark:text-slate-400 uppercase block mb-1.5">
+                      3. Amplification Channels
                     </span>
-                    <div className="flex flex-wrap gap-1">
-                      {amplifyingChannels.length > 0 ? (
-                        amplifyingChannels.map((c) => (
+                    <div className="flex flex-wrap gap-1.5">
+                      {resolvedAmpChannels.length > 0 ? (
+                        resolvedAmpChannels.slice(0, 4).map((chan) => (
                           <span
-                            key={c}
-                            className="font-mono px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-900/50 text-[11px]"
+                            key={chan.id}
+                            title={chan.handle}
+                            className="font-medium px-2.5 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-900/50 text-[11px]"
                           >
-                            {c}
+                            {chan.title}
                           </span>
                         ))
                       ) : (
-                        <span className="text-[#8591A5] dark:text-slate-500">None recorded</span>
+                        <span className="text-[#8591A5] dark:text-slate-500">Single source origin</span>
                       )}
                     </div>
                   </div>
@@ -1169,6 +1305,20 @@ export const PropagationPage: React.FC = () => {
               </div>
             );
           })}
+
+          {listTotalPages > 1 && (
+            <Pagination
+              page={listPage}
+              totalPages={listTotalPages}
+              totalItems={sortedNarratives.length}
+              pageSize={LIST_PAGE_SIZE}
+              itemLabel="cascades"
+              onPageChange={(newPage) => {
+                setListPage(newPage);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          )}
         </div>
       )}
     </div>

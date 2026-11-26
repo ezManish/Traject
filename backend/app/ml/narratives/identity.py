@@ -149,6 +149,7 @@ def derive_narrative_identity(
     candidate: Any,
     topic: Any | None = None,
     messages: Sequence[Any] | None = None,
+    perspective_label: str | None = None,
 ) -> tuple[str, str]:
     """Synthesize a stable, concise narrative_name and evidence-grounded narrative_summary.
 
@@ -273,12 +274,22 @@ def derive_narrative_identity(
     if candidate_excerpts:
         evidence_msgs.extend(candidate_excerpts)
 
-    # 5. Extract best evidence sentences
+    # 5. Extract best evidence sentences (for multi-perspective secondary branches, score using branch-local terms first)
     evidence_sentences = extract_evidence_sentences(
         messages=evidence_msgs,
         keywords=meaningful_kws,
         entities=clean_entities,
     )
+
+    # Prefix or refine secondary community perspective titles when non-dominant branch represents a distinct community
+    is_dom = getattr(candidate, "is_dominant", True)
+    if perspective_label and not is_dom and evidence_sentences:
+        first_clean = evidence_sentences[0].rstrip(".!? ").strip()
+        if len(first_clean) > 72:
+            first_clean = first_clean[:68].rsplit(" ", 1)[0] + "…"
+        name = f"{perspective_label}: {first_clean}"
+    elif perspective_label and not is_dom:
+        name = f"{perspective_label} — {name}"
 
     # 6. Synthesize narrative-specific summary
     top_kws = [k for k in meaningful_kws if len(k) >= 3][:4]

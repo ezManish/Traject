@@ -1,9 +1,10 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { TrendSummaryResponse, TopicSummaryResponse } from '../../types/api';
 import { ArrowUpRight } from 'lucide-react';
 import { formatPercent } from '../../utils/telemetryFormatters';
+import { formatHumanHeadline, resolveAppRoute } from '../../utils/narrativeIdentity';
 import { listItemEnter } from '../../utils/motion';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
 
@@ -13,11 +14,12 @@ export interface TrendRowProps {
 
 export const TrendRow: React.FC<TrendRowProps> = ({ trend }) => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const trendId = 'trend_id' in trend ? trend.trend_id : trend.topic_id;
 
   const handleNavigate = () => {
-    navigate(`/trends/${trendId}`);
+    navigate(resolveAppRoute(`/trends/${trendId}`, location.pathname));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -28,6 +30,8 @@ export const TrendRow: React.FC<TrendRowProps> = ({ trend }) => {
   };
 
   const cleanId = trendId.replace(/^topic_|^trend_/, '');
+  const displayNum = Number.isNaN(Number(cleanId)) ? cleanId : String(Number(cleanId));
+  const headline = formatHumanHeadline(trend.trend_name, trend.trend_summary, trend.representative_keywords, { kind: 'trend' });
 
   return (
     <motion.div
@@ -38,24 +42,24 @@ export const TrendRow: React.FC<TrendRowProps> = ({ trend }) => {
       onKeyDown={handleKeyDown}
       className="group relative flex flex-col md:flex-row md:items-center justify-between p-5 rounded-[20px] border border-slate-200/80 dark:border-[#252B32] bg-white dark:bg-[#171C22] hover:bg-[#F8FAFD] dark:hover:bg-[#1A2027] hover:border-[#2F65F6]/40 dark:hover:border-[#2F65F6]/40 shadow-xs hover:shadow-dashboard transition-all duration-200 cursor-pointer gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F65F6]/40 select-none"
     >
-      {/* Left Column: Trend ID, Cluster Label, Keywords */}
+      {/* Left Column: Topic ID, Share, Headline */}
       <div className="flex-1 min-w-0 pr-2">
         <div className="flex items-center gap-2 flex-wrap mb-1.5">
           <span className="font-mono text-[11px] font-bold text-[#2F65F6] dark:text-[#93C5FD] bg-blue-50 dark:bg-blue-950/40 px-2.5 py-0.5 rounded-full border border-blue-100 dark:border-blue-900/40">
-            TREND #{cleanId}
+            Topic #{displayNum}
           </span>
           {trend.percentage_of_dataset > 0 && (
             <>
               <span className="text-slate-300 dark:text-slate-700 text-[11px]">•</span>
               <span className="text-[11px] font-mono font-semibold text-[#64748B] dark:text-slate-400 bg-slate-100 dark:bg-[#12161C] px-2.5 py-0.5 rounded-full border border-slate-200/60 dark:border-[#2B323A]">
-                {formatPercent(trend.percentage_of_dataset)} of dataset
+                {formatPercent(trend.percentage_of_dataset, 1, true)} of posts
               </span>
             </>
           )}
         </div>
 
         <h3 className="text-[16px] font-bold text-[#111727] dark:text-slate-100 font-sans leading-snug group-hover:text-[#2F65F6] dark:group-hover:text-[#5878C7] transition-colors duration-150">
-          {trend.trend_name || `TREND #${cleanId}`}
+          {headline}
         </h3>
 
         {trend.trend_summary && (

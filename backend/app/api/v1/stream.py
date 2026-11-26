@@ -3,10 +3,12 @@
 from datetime import datetime, timezone
 import json
 import logging
+import secrets
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from app.api.deps import get_artifact_repository, require_ntro_analyst
 from app.core.auth import get_jwt_verifier
+from app.core.config import APISettings, get_settings
 from app.repositories.artifact_repository import ArtifactRepository
 from app.services.streaming_manager import StreamingManager, get_streaming_manager
 
@@ -20,23 +22,35 @@ async def websocket_live_stream(
     websocket: WebSocket,
     manager: StreamingManager = Depends(get_streaming_manager),
     repo: ArtifactRepository = Depends(get_artifact_repository),
+    settings: APISettings = Depends(get_settings),
 ) -> None:
     """Duplex WebSocket connection endpoint for real-time live messages and alerts.
     
     Supports role segregation: authenticated NTRO analysts receive operational channels
     and live alerts; public users receive aggregated trend statistics.
     """
-    # Extract optional token from query parameters
-    token = websocket.query_params.get("token")
     role = "public_user"
-    if token:
-        try:
-            verifier = get_jwt_verifier()
-            user = verifier.authenticate(token)
-            if user.is_ntro_analyst:
-                role = "ntro_analyst"
-        except Exception:
-            role = "public_user"
+    internal_key = (
+        websocket.headers.get("x-internal-service-key")
+        or websocket.query_params.get("service_key")
+    )
+    if (
+        settings.internal_service_key
+        and internal_key
+        and secrets.compare_digest(internal_key, settings.internal_service_key)
+    ):
+        role = "ntro_analyst"
+    else:
+        # Extract optional token from query parameters
+        token = websocket.query_params.get("token")
+        if token:
+            try:
+                verifier = get_jwt_verifier()
+                user = verifier.authenticate(token)
+                if user.is_ntro_analyst:
+                    role = "ntro_analyst"
+            except Exception:
+                role = "public_user"
 
     await manager.connect(websocket, role=role)
 

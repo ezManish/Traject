@@ -8,6 +8,7 @@ import { EmergingTrendCard } from '../../components/forecasting/EmergingTrendCar
 import { EmergingTrendsSkeleton } from '../../components/forecasting/EmergingTrendsSkeleton';
 import { forecastService } from '../../services/forecastService';
 import { trendService } from '../../services/trendService';
+import { useRole } from '../../contexts/RoleContext';
 import type {
   EmergingTrendForecast,
   ForecastingStatusResponse,
@@ -16,6 +17,7 @@ import type {
 } from '../../types/forecasting';
 
 export const EmergingTrendsPage: React.FC = () => {
+  const { isNtroAnalyst } = useRole();
   const [horizon, setHorizon] = useState<'24h' | '6h'>('24h');
   const [tier, setTier] = useState<ForecastTier | 'ALL'>('ALL');
   const [minScore, setMinScore] = useState<number>(0);
@@ -48,24 +50,47 @@ export const EmergingTrendsPage: React.FC = () => {
 
       const forecastRes = await forecastService.getEmergingTrends(queryParams, { skipCache });
 
-      // 3. Fallback: Join with catalog titles if any forecast topic_name is missing
+      // 3. Join with trend catalog to enrich forecasts with human-readable summaries, names, and keywords
       let resolvedForecasts = forecastRes.forecasts;
       try {
-        const needsTitles = forecastRes.forecasts.some((fc) => !fc.topic_name);
-        if (needsTitles) {
-          const trendsCatalog = await trendService.getAllTrendsWithNarratives();
-          const trendNameMap = new Map<string, string>();
+        const needsEnrichment = forecastRes.forecasts.some(
+          (fc) => !fc.topic_summary || !fc.topic_name || !fc.topic_keywords?.length
+        );
+        if (needsEnrichment) {
+          const trendsCatalog = await trendService.getAllTrendsWithNarratives({
+            includeNarratives: isNtroAnalyst,
+          });
+          const trendMap = new Map<
+            string,
+            { name: string; summary: string; keywords: string[] }
+          >();
           for (const tr of trendsCatalog) {
-            const cid = tr.cleanId || tr.trend_id?.replace(/^trend_/, '') || '';
+            const cid = tr.cleanId || tr.trend_id?.replace(/^trend_|^topic_/, '') || '';
             if (cid) {
-              trendNameMap.set(cid, tr.trend_name || tr.label || '');
+              const entry = {
+                name: tr.trend_name || tr.label || '',
+                summary: tr.trend_summary || tr.narratives?.[0]?.narrative_summary || '',
+                keywords: (tr.representative_keywords || []).map((k) => k.keyword),
+              };
+              trendMap.set(cid, entry);
+              trendMap.set(String(Number(cid)), entry);
             }
           }
           resolvedForecasts = forecastRes.forecasts.map((fc) => {
-            if (fc.topic_name) return fc;
             const match = fc.topic_id.match(/(\d+)$/);
-            const name = match ? trendNameMap.get(match[1]) : undefined;
-            return name ? { ...fc, topic_name: name } : fc;
+            const rawNum = match ? match[1] : '';
+            const catalogEntry =
+              (rawNum ? trendMap.get(rawNum) || trendMap.get(String(Number(rawNum))) : undefined);
+            if (!catalogEntry) return fc;
+            return {
+              ...fc,
+              topic_name: fc.topic_name || catalogEntry.name || null,
+              topic_summary: fc.topic_summary || catalogEntry.summary || null,
+              topic_keywords:
+                fc.topic_keywords && fc.topic_keywords.length > 0
+                  ? fc.topic_keywords
+                  : catalogEntry.keywords,
+            };
           });
         }
       } catch (trendErr) {
@@ -107,8 +132,8 @@ export const EmergingTrendsPage: React.FC = () => {
     <div className="space-y-6 font-sans pb-12">
       {/* 1. Page Header */}
       <PageHeader
-        title="Emerging Trend Forecasting"
-        description="Forward-looking algorithmic identification of emerging topics showing early momentum and rising 24-hour prominence potential."
+        title="Rising & Emerging Topics"
+        description="Topics gaining momentum right now that are likely to draw more attention over the next 6 to 24 hours."
         actions={
           <Button
             variant="secondary"
@@ -119,7 +144,7 @@ export const EmergingTrendsPage: React.FC = () => {
             id="refresh-forecasting-btn"
             className="rounded-full shadow-xs hover:border-amber-400/80 dark:hover:border-amber-500/50"
           >
-            Refresh Forecasts
+            Refresh
           </Button>
         }
       />
@@ -153,7 +178,7 @@ export const EmergingTrendsPage: React.FC = () => {
             </span>
           ) : (
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-              Auxiliary 6h Horizon
+              Short-term 6h Horizon
             </span>
           )}
         </div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { resolveAppRoute, formatHumanHeadline } from '../../utils/narrativeIdentity';
 import {
   ReactFlow,
   Background,
@@ -53,6 +54,7 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
 }) => {
   const { isDark } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [graphData, setGraphData] = useState<TrendGraphData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -110,6 +112,22 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
     // Filter nodes if a specific category is isolated (always keep central trend node)
     const activeNodes = rawNodes.filter((n) => {
       if (n.type === 'trend') return true;
+      if (n.type === 'entity') {
+        const label = (n.label || '').trim();
+        const lower = label.toLowerCase();
+        const ALLOWED = new Set(['usa', 'uae', 'uk', 'un', 'eu', 'us', 'fbi', 'cia', 'nsa', 'ai', 'g7', 'g20']);
+        if (!label || /(\+18|\bcom\s*\+|\bhttp)/i.test(label)) return false;
+        if (label.length < 4 && !ALLOWED.has(lower)) return false;
+        const allEntityLabels = rawNodes
+          .filter((x) => x.type === 'entity')
+          .map((x) => (x.label || '').trim().toLowerCase());
+        if (
+          lower.length <= 7 &&
+          allEntityLabels.some((other) => other.length > lower.length + 1 && other.endsWith(lower))
+        ) {
+          return false;
+        }
+      }
       if (filterType === 'all') return true;
       return n.type === filterType;
     });
@@ -166,18 +184,23 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
     });
 
     // 3. Central Trend Node (Center)
+    const maxRows = Math.max(channels.length, entities.length, 1);
+    const centerY = Math.max(120, (maxRows * 85) / 2);
+    const messagesStartY = Math.max(centerY + 185, maxRows * 90 + 60);
+
     centralTrends.forEach((n) => {
-      const maxRows = Math.max(channels.length, entities.length, 1);
-      const centerY = Math.max(120, (maxRows * 85) / 2);
+      const cleanedKws = ((n.metadata?.keywords as string[]) || []).filter(
+        (k) => k.trim().length > 2 && !/^(breaking|actively|least|sells|sco|analyzing|insert|position|aims|attributes|pierluigi)$/i.test(k.trim())
+      );
       flowNodes.push({
         id: n.id,
         type: 'trend',
         position: { x: 530, y: centerY },
         data: {
-          trendId: n.id,
-          trendName: n.label,
+          trendId: n.id.replace(/^(trend|topic):/, ''),
+          trendName: formatHumanHeadline(n.label, undefined, cleanedKws, { kind: 'trend' }),
           messageCount: (n.metadata?.message_count as number) || 0,
-          keywords: (n.metadata?.keywords as string[]) || [],
+          keywords: cleanedKws,
           isCentral: true,
           ...n.metadata,
         },
@@ -186,15 +209,21 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
 
     // 4. Narratives (Right Column - Outgoing Candidates)
     narratives.forEach((n, idx) => {
-      const narrativeName = (n.metadata?.narrative_name as string) || n.label;
+      const rawNarrativeName = (n.metadata?.narrative_name as string) || n.label;
+      const narrativeName = formatHumanHeadline(
+        rawNarrativeName,
+        n.metadata?.narrative_summary as string | undefined,
+        undefined,
+        { kind: 'narrative' }
+      );
       flowNodes.push({
         id: n.id,
         type: 'narrative',
-        position: { x: 860, y: 60 + idx * 130 },
+        position: { x: 860, y: 60 + idx * 145 },
         data: {
           narrativeId: n.id.replace(/^narrative:/, ''),
           narrativeName: narrativeName,
-          headlineClaim: n.label,
+          headlineClaim: narrativeName,
           priorityScore: (n.metadata?.priority_score as number) || (n.metadata?.priority_signal_score as number) || 0.5,
           priorityTier: (n.metadata?.priority_tier as any) || 'routine',
           messageCount: (n.metadata?.message_count as number) || undefined,
@@ -203,7 +232,7 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
       });
     });
 
-    // 5. Evidence Messages (Bottom cluster)
+    // 5. Evidence Messages (Bottom cluster, safely anchored below central trend)
     messages.forEach((n, idx) => {
       const canonicalId = (n.metadata?.canonical_id as string) || n.id.replace(/^message:/, '');
       const telegramUrl =
@@ -212,7 +241,10 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
       flowNodes.push({
         id: n.id,
         type: 'message',
-        position: { x: 530 + (idx % 2 === 0 ? -110 : 110), y: 350 + Math.floor(idx / 2) * 75 },
+        position: {
+          x: 530 + (idx % 2 === 0 ? -125 : 125),
+          y: messagesStartY + Math.floor(idx / 2) * 88,
+        },
         data: {
           messageId: n.id.replace(/^message:/, ''),
           canonicalId,
@@ -224,7 +256,7 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
       });
     });
 
-    // Compute Flow Edges with semantic styling
+    // Compute Flow Edges with human-readable labels
     const flowEdges: Edge[] = activeEdges.map((e, idx) => {
       let stroke = isDark ? '#6B7280' : '#94A3B8';
       let strokeWidth = 1.5;
@@ -232,17 +264,17 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
 
       if (e.relationship_type === 'observed_in') {
         stroke = isDark ? '#10B981' : '#059669';
-        label = 'observed in';
+        label = 'posted in';
       } else if (e.relationship_type === 'cited_in') {
         stroke = isDark ? '#A855F7' : '#7C3AED';
-        label = 'cited in';
+        label = 'mentioned in';
       } else if (e.relationship_type === 'promoted_to') {
         stroke = isDark ? '#F43F5E' : '#E11D48';
         strokeWidth = 2.0;
-        label = 'promoted to';
+        label = 'forms story';
       } else if (e.relationship_type === 'contributes_evidence') {
         stroke = isDark ? '#3B82F6' : '#2563EB';
-        label = 'evidence';
+        label = 'supporting post';
       }
 
       return {
@@ -486,8 +518,8 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
         </div>
       </div>
 
-      {/* 2. Interactive React Flow Canvas (Graph Part Completely Untouched) */}
-      <div className="relative w-full h-[500px] rounded-[24px] overflow-hidden border border-slate-200/80 dark:border-[#2B323D] bg-[#FAFBFD] dark:bg-[#12161B] shadow-inner">
+      {/* 2. Interactive React Flow Canvas */}
+      <div className="relative w-full h-[560px] rounded-[24px] overflow-hidden border border-slate-200/80 dark:border-[#2B323D] bg-[#FAFBFD] dark:bg-[#12161B] shadow-inner">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -498,7 +530,7 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
           onNodeDoubleClick={handleNodeDoubleClick}
           onPaneClick={handlePaneClick}
           fitView={true}
-          fitViewOptions={{ padding: 0.2 }}
+          fitViewOptions={{ padding: 0.28 }}
           minZoom={0.25}
           maxZoom={1.75}
           proOptions={{ hideAttribution: true }}
@@ -628,8 +660,8 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
                     {isMessage && (
                       <button
                         type="button"
-                        onClick={() => navigate(`/explorer?search=${encodeURIComponent(canonicalId)}`)}
-                        title="Inspect full canonical record in Data Explorer"
+                        onClick={() => navigate(resolveAppRoute(`/explorer?search=${encodeURIComponent(canonicalId)}`, location.pathname))}
+                        title="Inspect full record in Data Explorer"
                         className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-white dark:bg-[#1E252E] hover:bg-slate-50 dark:hover:bg-[#252E3A] border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 text-[11px] font-medium transition-colors cursor-pointer"
                       >
                         <Search className="w-3 h-3 text-slate-400" />
@@ -684,24 +716,24 @@ export const TrendNodeGraph: React.FC<TrendNodeGraphProps> = ({
         <div className="flex items-center gap-5 flex-wrap text-[11.5px]">
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-2xs" />
-            <span>Channel (<strong className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400">observed_in</strong>)</span>
+            <span>Source Channels</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shadow-2xs" />
-            <span>Entity (<strong className="font-mono text-[11px] text-purple-700 dark:text-purple-400">cited_in</strong>)</span>
+            <span>Mentioned People &amp; Places</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#2F65F6] shadow-2xs" />
-            <span className="font-bold text-slate-900 dark:text-white">Central Trend Anchor</span>
+            <span className="font-bold text-slate-900 dark:text-white">Topic Hub</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-2xs" />
-            <span>Narrative Candidate (<strong className="font-mono text-[11px] text-rose-700 dark:text-rose-400">promoted_to</strong>)</span>
+            <span>Related Story</span>
           </div>
         </div>
 
         <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-[#13171C] px-3 py-1 rounded-full border border-slate-200/60 dark:border-[#2B323D]">
-          Entities observed: <span className="font-bold text-slate-900 dark:text-white">{filterCounts.entity + filterCounts.channel}</span>
+          Connected nodes: <span className="font-bold text-slate-900 dark:text-white">{filterCounts.entity + filterCounts.channel}</span>
         </div>
       </div>
     </section>

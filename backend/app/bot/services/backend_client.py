@@ -19,16 +19,23 @@ class BackendClient:
         self.base_url = self.settings.backend_api_base_url
         self._timeout = httpx.Timeout(15.0, connect=5.0)
 
+    def _client(self) -> httpx.AsyncClient:
+        """Create an AsyncClient configured with internal service auth headers when set."""
+        headers: dict[str, str] = {}
+        if self.settings.internal_service_key:
+            headers["X-Internal-Service-Key"] = self.settings.internal_service_key
+        return httpx.AsyncClient(timeout=self._timeout, headers=headers)
+
     async def get_health(self) -> dict[str, Any]:
         """Query /health endpoint."""
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        async with self._client() as client:
             resp = await client.get(f"{self.base_url}/health")
             resp.raise_for_status()
             return resp.json()
 
     async def get_analytics_overview(self) -> dict[str, Any]:
         """Query /analytics for high-level platform KPIs."""
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        async with self._client() as client:
             resp = await client.get(f"{self.base_url}/analytics")
             resp.raise_for_status()
             return resp.json()
@@ -43,7 +50,7 @@ class BackendClient:
         if priority_tier:
             params["priority_tier"] = priority_tier.lower()
 
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        async with self._client() as client:
             resp = await client.get(f"{self.base_url}/narratives", params=params)
             resp.raise_for_status()
             data = resp.json()
@@ -56,7 +63,7 @@ class BackendClient:
     ) -> dict[str, Any]:
         """Query /forecasting/emerging-trends for predicted future emerging topics."""
         params = {"horizon_hours": horizon_hours, "limit": limit}
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        async with self._client() as client:
             resp = await client.get(f"{self.base_url}/forecasting/emerging-trends", params=params)
             if resp.status_code == 503:
                 return {"forecasts": [], "artifact": {}, "not_generated": True}
@@ -65,7 +72,7 @@ class BackendClient:
 
     async def get_forecasting_status(self) -> dict[str, Any]:
         """Query /forecasting/status for forecast artifact availability and freshness."""
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        async with self._client() as client:
             resp = await client.get(f"{self.base_url}/forecasting/status")
             resp.raise_for_status()
             return resp.json()
@@ -73,7 +80,7 @@ class BackendClient:
     async def search_messages(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
         """Query /messages for matching social media posts."""
         params = {"query": query, "page": 1, "page_size": limit, "sort_by": "published_at", "order": "desc"}
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        async with self._client() as client:
             resp = await client.get(f"{self.base_url}/messages", params=params)
             resp.raise_for_status()
             data = resp.json()
@@ -110,7 +117,7 @@ class BackendClient:
             "views": views,
             "forwards": forwards,
         }
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        async with self._client() as client:
             resp = await client.post(f"{self.base_url}/messages/triage", json=payload)
             resp.raise_for_status()
             return resp.json()

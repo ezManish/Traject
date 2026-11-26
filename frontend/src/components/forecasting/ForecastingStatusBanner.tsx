@@ -48,18 +48,18 @@ export const ForecastingStatusBanner: React.FC<ForecastingStatusBannerProps> = (
             )}
 
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-medium bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[#8591A5] dark:text-slate-400">
-              Evaluated over <strong className="text-[#111727] dark:text-slate-200 font-bold">{totalTopics}</strong> candidate topics
+              Tracking <strong className="text-[#111727] dark:text-slate-200 font-bold">{totalTopics}</strong> topics
             </span>
           </div>
 
           <div className="flex items-center gap-3 text-[12px] text-[#8591A5] dark:text-slate-400 flex-wrap">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[11px] font-mono">
               <Clock className="w-3.5 h-3.5 text-slate-400" />
-              <span>Cutoff: <strong className="font-bold text-[#111727] dark:text-slate-200">{formatUtcDateTime(cutoffTime)}</strong></span>
+              <span>Data Window: <strong className="font-bold text-[#111727] dark:text-slate-200">{formatUtcDateTime(cutoffTime)}</strong></span>
             </span>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[11px] font-mono">
               <Database className="w-3.5 h-3.5 text-slate-400" />
-              <span>Batch Run: <strong className="font-bold text-[#111727] dark:text-slate-200">{formatUtcDateTime(generatedTime)}</strong></span>
+              <span>Updated: <strong className="font-bold text-[#111727] dark:text-slate-200">{formatUtcDateTime(generatedTime)}</strong></span>
             </span>
           </div>
         </div>
@@ -68,10 +68,10 @@ export const ForecastingStatusBanner: React.FC<ForecastingStatusBannerProps> = (
         <div className="shrink-0 flex sm:flex-col items-start sm:items-end justify-between sm:justify-center gap-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-[#252B32]">
           <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#8591A5] dark:text-slate-400 flex items-center gap-1">
             <Cpu className="w-3 h-3 text-[#2F65F6] dark:text-[#93C5FD]" />
-            <span>Engine Strategy</span>
+            <span>Model</span>
           </div>
           <div className="inline-flex items-center px-3 py-1 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[11px] font-mono font-semibold text-[#111727] dark:text-slate-200 shadow-2xs">
-            {strategy}
+            {strategy === 'volume_velocity_hybrid' ? 'Volume + Speed Hybrid' : strategy}
           </div>
         </div>
       </div>

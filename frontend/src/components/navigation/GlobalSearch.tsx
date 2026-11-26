@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { resolveAppRoute } from '../../utils/narrativeIdentity';
 import { AnimatePresence, motion } from 'motion/react';
 import { Command } from 'cmdk';
 import {
@@ -15,11 +16,17 @@ import {
 } from 'lucide-react';
 import { searchService, SearchResultItem, SearchCategory } from '../../services/searchService';
 import { modalBackdrop, modalEnter } from '../../utils/motion';
+import { useRole } from '../../contexts/RoleContext';
 
 export interface GlobalSearchProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+const PUBLIC_QUICK_NAVIGATION = [
+  { id: 'nav-trends', title: 'Trending Topics', route: '/trends', icon: Hash },
+  { id: 'nav-emerging', title: 'Emerging Trends', route: '/emerging-trends', icon: GitBranch },
+];
 
 const QUICK_NAVIGATION = [
   { id: 'nav-overview', title: 'Intelligence Overview', route: '/overview', icon: LayoutDashboard },
@@ -33,24 +40,27 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ isOpen, onClose }) =
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const { isNtroAnalyst } = useRole();
 
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
       setQuery('');
-      searchService.search('').then(setResults);
+      searchService.search('', { includeNarratives: isNtroAnalyst }).then(setResults);
     }
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isOpen]);
+  }, [isOpen, isNtroAnalyst]);
 
   useEffect(() => {
+    if (!isOpen) return;
     let isCurrent = true;
     setIsLoading(true);
 
     const timer = setTimeout(() => {
-      searchService.search(query).then((items) => {
+      searchService.search(query, { includeNarratives: isNtroAnalyst }).then((items) => {
         if (isCurrent) {
           setResults(items);
           setIsLoading(false);
@@ -62,11 +72,11 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ isOpen, onClose }) =
       isCurrent = false;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, isOpen, isNtroAnalyst]);
 
   const handleSelect = (route: string) => {
     onClose();
-    navigate(route);
+    navigate(resolveAppRoute(route, location.pathname));
   };
 
   const getCategoryIcon = (category: SearchCategory) => {
@@ -255,7 +265,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ isOpen, onClose }) =
                   heading="Quick Navigation"
                   className="p-1 text-[11px] font-mono uppercase font-bold text-[#8591A5] px-3 pt-2 pb-1"
                 >
-                  {QUICK_NAVIGATION.map((nav) => {
+                  {(isNtroAnalyst ? QUICK_NAVIGATION : PUBLIC_QUICK_NAVIGATION).map((nav) => {
                     const Icon = nav.icon;
                     return (
                       <Command.Item

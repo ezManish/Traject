@@ -97,6 +97,9 @@ class APISettings:
             e.strip().lower() for e in raw_ntro_emails.split(",") if e.strip()
         }
 
+        # Internal service-to-service key (e.g., Telegram Bot -> Backend API)
+        self.internal_service_key: str = os.getenv("INTERNAL_SERVICE_KEY", "").strip()
+
 
 _cached_settings: APISettings | None = None
 

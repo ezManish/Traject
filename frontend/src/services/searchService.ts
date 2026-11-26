@@ -8,6 +8,7 @@
 
 import { telemetryApi } from './telemetryApi';
 import type { NarrativeSummaryResponse, TopicSummaryResponse, TrendSummaryResponse } from '../types/api';
+import { formatHumanHeadline } from '../utils/narrativeIdentity';
 
 export type SearchCategory = 'Trends' | 'Narratives' | 'Communities';
 
@@ -23,10 +24,13 @@ export const searchService = {
   /**
    * Search real 5A narrative and trend entities
    */
-  async search(query: string): Promise<SearchResultItem[]> {
+  async search(query: string, options?: { includeNarratives?: boolean }): Promise<SearchResultItem[]> {
     try {
+      const includeNarratives = options?.includeNarratives !== false;
       const [narrativesRes, topicsRes] = await Promise.all([
-        telemetryApi.getNarratives({ page: 1, page_size: 50, sort_by: 'priority_signal_score', order: 'desc' }),
+        includeNarratives
+          ? telemetryApi.getNarratives({ page: 1, page_size: 50, sort_by: 'priority_signal_score', order: 'desc' })
+          : Promise.resolve({ data: [] as NarrativeSummaryResponse[] }),
         telemetryApi.getTrends({ page: 1, page_size: 50, sort_by: 'message_count', order: 'desc' }),
       ]);
 
@@ -50,8 +54,8 @@ export const searchService = {
           results.push({
             id: n.narrative_id,
             category: 'Narratives',
-            title: n.narrative_name || n.headline_claim,
-            subtitle: `${n.narrative_id.toUpperCase()} • Priority: ${n.priority_tier.toUpperCase()} (${n.priority_signal_score.toFixed(3)}) • ${n.message_count} msgs • Trend #${cleanParentId}`,
+            title: formatHumanHeadline(n.narrative_name, n.narrative_summary, undefined, { kind: 'narrative' }),
+            subtitle: `${n.priority_tier.toUpperCase()} (${n.priority_signal_score.toFixed(2)}) • ${n.message_count} posts • Topic #${Number(cleanParentId) || cleanParentId}`,
             route: `/narratives/${encodeURIComponent(n.narrative_id)}`,
           });
         }
@@ -74,35 +78,38 @@ export const searchService = {
 
         if (matchesName || matchesSummary || matchesId || matchesKeyword) {
           const kwList = t.representative_keywords.slice(0, 3).map((k) => k.keyword).join(', ');
+          const cleanTitle = formatHumanHeadline(trendName, t.trend_summary, t.representative_keywords, { kind: 'trend' });
           results.push({
             id: trendId,
             category: 'Trends',
-            title: trendName ? `Trend #${cleanId} — ${trendName}` : `Trend #${cleanId}`,
-            subtitle: `${t.message_count} observations (${t.percentage_of_dataset.toFixed(1)}%) • Keywords: ${kwList}`,
+            title: cleanTitle,
+            subtitle: `Topic #${Number(cleanId) || cleanId} • ${t.message_count} posts (${t.percentage_of_dataset.toFixed(1)}%) • ${kwList}`,
             route: `/trends/${encodeURIComponent(trendId)}`,
           });
         }
       }
 
-      // 3. Match Community clusters
-      try {
-        const { communityService } = await import('./communityService');
-        const communities = await communityService.getCommunities();
-        for (const c of communities) {
-          const matchesName = c.name.toLowerCase().includes(q);
-          const matchesDomain = c.domain_display.toLowerCase().includes(q);
-          const matchesSource = c.sources.some((s) => s.username.toLowerCase().includes(q) || s.display_name.toLowerCase().includes(q));
-          if (matchesName || matchesDomain || matchesSource) {
-            results.push({
-              id: c.id,
-              category: 'Communities',
-              title: c.name,
-              subtitle: `${c.domain_display} • ${c.source_count} sources • ${c.total_messages.toLocaleString()} messages`,
-              route: `/communities/${encodeURIComponent(c.id)}`,
-            });
+      // 3. Match Community clusters (only when authenticated/authorized)
+      if (includeNarratives) {
+        try {
+          const { communityService } = await import('./communityService');
+          const communities = await communityService.getCommunities();
+          for (const c of communities) {
+            const matchesName = c.name.toLowerCase().includes(q);
+            const matchesDomain = c.domain_display.toLowerCase().includes(q);
+            const matchesSource = c.sources.some((s) => s.username.toLowerCase().includes(q) || s.display_name.toLowerCase().includes(q));
+            if (matchesName || matchesDomain || matchesSource) {
+              results.push({
+                id: c.id,
+                category: 'Communities',
+                title: c.name,
+                subtitle: `${c.domain_display} • ${c.source_count} sources • ${c.total_messages.toLocaleString()} messages`,
+                route: `/communities/${encodeURIComponent(c.id)}`,
+              });
+            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
 
       return results;
     } catch (err) {
@@ -125,8 +132,8 @@ export const searchService = {
       defaultItems.push({
         id: n.narrative_id,
         category: 'Narratives',
-        title: n.narrative_name || n.headline_claim,
-        subtitle: `${n.narrative_id.toUpperCase()} • Priority: ${n.priority_tier.toUpperCase()} (${n.priority_signal_score.toFixed(3)}) • ${n.message_count} msgs`,
+        title: formatHumanHeadline(n.narrative_name, n.narrative_summary, undefined, { kind: 'narrative' }),
+        subtitle: `${n.priority_tier.toUpperCase()} (${n.priority_signal_score.toFixed(2)}) • ${n.message_count} posts`,
         route: `/narratives/${encodeURIComponent(n.narrative_id)}`,
       });
     }
@@ -139,8 +146,8 @@ export const searchService = {
       defaultItems.push({
         id: trendId,
         category: 'Trends',
-        title: t.trend_name ? `Trend #${cleanId} — ${t.trend_name}` : `Trend #${cleanId}`,
-        subtitle: `${t.message_count} observations • Keywords: ${kwList}`,
+        title: formatHumanHeadline(t.trend_name, t.trend_summary, t.representative_keywords, { kind: 'trend' }),
+        subtitle: `Topic #${Number(cleanId) || cleanId} • ${t.message_count} posts • ${kwList}`,
         route: `/trends/${encodeURIComponent(trendId)}`,
       });
     }

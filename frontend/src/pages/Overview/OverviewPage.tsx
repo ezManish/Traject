@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   RefreshCw,
   ArrowRight,
   ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
   Radio,
   Layers,
   AlertTriangle,
@@ -35,16 +37,19 @@ import { PriorityTierChart, SentimentDonutChart } from '../../components/ui/char
 import { AnimatedNumber } from '../../components/ui/AnimatedNumber';
 import { NarrativeClusterMap } from '../../components/trends/NarrativeClusterMap';
 import { useLiveStream } from '../../contexts/LiveStreamContext';
-import { getNarrativeDisplayName } from '../../utils/narrativeIdentity';
+import { getNarrativeDisplayName, formatHumanHeadline, formatStatementCard, resolveAppRoute } from '../../utils/narrativeIdentity';
 import { motion } from 'motion/react';
 import { staggerFast, kpiCardEnter } from '../../utils/motion';
 
 export const OverviewPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [analytics, setAnalytics] = useState<AnalyticsOverviewResponse | null>(null);
   const [topNarratives, setTopNarratives] = useState<NarrativeSummaryResponse[]>([]);
-  const [spotlightTrend, setSpotlightTrend] = useState<TrendSummaryResponse | null>(null);
+  const [spotlightTrends, setSpotlightTrends] = useState<TrendSummaryResponse[]>([]);
+  const [spotlightIndex, setSpotlightIndex] = useState<number>(0);
+  const spotlightTrend = spotlightTrends[spotlightIndex] || spotlightTrends[0] || null;
   const [pipelineStatus, setPipelineStatus] = useState<PipelineStatusResponse | null>(null);
   const [recentMessages, setRecentMessages] = useState<MessageSummaryResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -80,7 +85,7 @@ export const OverviewPage: React.FC = () => {
         telemetryApi.getTrends(
           {
             page: 1,
-            page_size: 5,
+            page_size: 10,
             sort_by: 'message_count',
             order: 'desc',
           },
@@ -100,7 +105,8 @@ export const OverviewPage: React.FC = () => {
       setTopNarratives(narrativesData.data);
       if (statusData) setPipelineStatus(statusData);
       if (trendsData?.data && trendsData.data.length > 0) {
-        setSpotlightTrend(trendsData.data[0]);
+        setSpotlightTrends(trendsData.data);
+        setSpotlightIndex((prev) => (prev < trendsData.data.length ? prev : 0));
       }
       if (messagesData?.data) {
         setRecentMessages(messagesData.data);
@@ -208,59 +214,25 @@ export const OverviewPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 2: Continuous Segmented Pipeline Ribbon (Left) + 3 Executive KPIs (Right) */}
+        {/* Row 2: Live Stream Status (Left) + 3 Executive KPIs (Right) */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pt-1">
-          {/* Left: Continuous Unbroken Pipeline Mix Ribbon */}
+          {/* Left: Clean Stream Status & Quick Priority Navigation */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mr-1">
-              Pipeline Mix:
-            </span>
-
-            {/* Critical Pill */}
-            <button
-              type="button"
-              onClick={() => navigate('/narratives?priority_tier=critical')}
-              className={`interactive-tap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all cursor-pointer ${(priorityDist?.critical ?? 0) > 0
-                  ? 'bg-rose-500 text-white font-bold shadow-xs'
-                  : 'bg-[#181D24] text-white dark:bg-[#222832]'
-                }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-              <span>Critical</span>
-              <span className="font-mono text-[11px] opacity-85">{priorityDist?.critical ?? 0}</span>
-            </button>
-
-            {/* Elevated / High Pill (The signature warm yellow pill from reference) */}
-            <button
-              type="button"
-              onClick={() => navigate('/narratives')}
-              className="interactive-tap inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-amber-400 dark:bg-amber-400 text-slate-950 font-bold text-[12px] shadow-xs hover:bg-amber-300 transition-colors cursor-pointer"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-950" />
-              <span>Elevated / High</span>
-              <span className="font-mono text-[11px]">
-                {(priorityDist?.high ?? 0) + (priorityDist?.elevated ?? 0)}
-              </span>
-            </button>
-
-            {/* Routine Pill (Clean capsule) */}
-            <button
-              type="button"
-              onClick={() => navigate('/narratives?priority_tier=routine')}
-              className="interactive-tap inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-slate-300/80 dark:border-[#333C48] bg-white/80 dark:bg-[#181C22]/80 text-slate-700 dark:text-slate-300 text-[12px] font-medium hover:border-slate-400 transition-colors cursor-pointer"
-            >
-              <span>Routine</span>
-              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                {priorityDist?.routine ?? 0}
-              </span>
-            </button>
-
-            {/* MTProto Push Active Indicator */}
             <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[12px] font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>MTProto Push Active</span>
+              <span>Live Monitoring Active</span>
               {liveDelta > 0 && <span className="font-mono text-[11px] font-bold">+{liveDelta}</span>}
             </div>
+            {(priorityDist?.critical ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate(resolveAppRoute('/narratives?priority_tier=critical', location.pathname))}
+                className="interactive-tap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] bg-rose-500 text-white font-bold shadow-xs cursor-pointer"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                <span>{priorityDist?.critical} Critical Alerts</span>
+              </button>
+            )}
           </div>
 
           {/* Right: The 3 Executive KPIs with Staggered Entrance */}
@@ -348,15 +320,15 @@ export const OverviewPage: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#2B323D] pb-3 mb-3">
               <div>
                 <h3 className="text-[17px] font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-                  Priority Signal Tier Breakdown
+                  Story Priority Breakdown
                 </h3>
                 <p className="text-[12.5px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-                  Backend 4G composite scoring distribution across narrative candidates
+                  Attention tiers ranked by spread, reach, timing, and public debate
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/narratives')}
+                onClick={() => navigate(resolveAppRoute('/narratives', location.pathname))}
                 className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#2F65F6] dark:text-[#5878C7] hover:underline transition-colors"
               >
                 <span>View all</span>
@@ -463,8 +435,8 @@ export const OverviewPage: React.FC = () => {
           </div>
 
           <div className="pt-3 mt-3 border-t border-slate-100 dark:border-[#2B323D] flex items-center justify-between text-[11.5px] text-slate-500 dark:text-slate-400">
-            <span>Score formula: 0.30·Spread + 0.30·Coord + 0.20·Reach + 0.20·Friction</span>
-            <span className="font-sans text-[10.5px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full">4G Deterministic</span>
+            <span>Weighted by cross-channel spread, reach, and audience engagement</span>
+            <span className="font-sans text-[10.5px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full">Auto-Ranked</span>
           </div>
         </div>
 
@@ -474,19 +446,19 @@ export const OverviewPage: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#2B323D] pb-3 mb-2">
               <div>
                 <h3 className="text-[17px] font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-                  Corpus Sentiment Overview
+                  Public Tone Overview
                 </h3>
                 <p className="text-[12.5px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-                  Multi-track RoBERTa classification
+                  Neutral, negative, and positive balance across all monitored posts
                 </p>
               </div>
               <div className="flex items-center gap-2.5">
                 <span className="text-[11.5px] font-sans font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full border border-slate-200/60 dark:border-slate-700">
-                  {(sentiment?.evaluated_messages_count ?? 0).toLocaleString()} msgs evaluated
+                  {(sentiment?.evaluated_messages_count ?? 0).toLocaleString()} posts analyzed
                 </span>
                 <button
                   type="button"
-                  onClick={() => navigate('/explorer')}
+                  onClick={() => navigate(resolveAppRoute('/explorer', location.pathname))}
                   className="inline-flex items-center gap-1 text-[12px] font-bold text-[#2F65F6] dark:text-[#5878C7] hover:underline transition-colors"
                 >
                   <span>Explorer</span>
@@ -510,9 +482,7 @@ export const OverviewPage: React.FC = () => {
           </div>
 
           <div className="pt-4 mt-6 border-t border-slate-100 dark:border-[#2B323D] flex items-center justify-between text-[12px] text-slate-500 dark:text-slate-400">
-            <span className="truncate max-w-[220px]" title={sentiment?.sentiment_model_id || 'RoBERTa'}>
-              Model: {sentiment?.sentiment_model_id || 'RoBERTa'}
-            </span>
+            <span>Automated sentiment scoring across public text posts</span>
             <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               Active
@@ -590,55 +560,85 @@ export const OverviewPage: React.FC = () => {
             <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-center">
               {/* LEFT SIDE: Header, Headline, Summary, 4 Metrics Pods & Action Button */}
               <div className="lg:col-span-6 flex flex-col justify-between space-y-5">
-                {/* Header: Trend Tag, Cluster Pill & Dominance Pill */}
+                {/* Header: Trend Tag, Cluster Pill & Live Status */}
                 <div className="flex items-center justify-between border-b border-[#EFECE4] dark:border-[#2A303C] pb-3.5">
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    {/* Trend Orbit Badge - Solid Amber with Sparkle */}
                     <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-slate-950 dark:text-white bg-amber-400/25 dark:bg-amber-400/20 border border-amber-400/50 px-3.5 py-1 rounded-full shadow-2xs">
                       <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                      <span>Trend Orbit</span>
+                      <span>Spotlight Topic</span>
                     </span>
 
-                    {/* Cluster Tag - Vibrant Indigo */}
                     <span className="text-[12px] font-mono font-bold text-slate-950 dark:text-white bg-indigo-50/90 dark:bg-indigo-950/50 px-3.5 py-1 rounded-full border border-indigo-200/80 dark:border-indigo-800/60 shadow-2xs">
-                      {cleanTrendId ? `#trend_${cleanTrendId}` : 'Cluster Stream'}
+                      {cleanTrendId ? `Topic #${Number(cleanTrendId) || cleanTrendId}` : 'Live Stream'}
                     </span>
 
-                    {/* Live Signal Status - Vibrant Emerald */}
                     <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-950 dark:text-white bg-emerald-50/90 dark:bg-emerald-950/50 px-3 py-1 rounded-full border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>Primary Cluster</span>
+                      <span>Active Topic</span>
                     </span>
                   </div>
 
-                  {/* Dominance Badge with warm golden amber tint */}
-                  <div className="flex items-center gap-2 bg-gradient-to-r from-amber-500/15 via-amber-400/20 to-amber-500/15 border border-amber-400/60 px-4 py-1.5 rounded-full shadow-xs">
-                    <span className="text-[11px] text-slate-950 dark:text-white font-bold uppercase tracking-wider">Share</span>
-                    <span className="font-mono text-[14px] font-extrabold text-slate-950 dark:text-white">
-                      {formatPercent(spotlightTrend?.percentage_of_dataset ?? 0)}
-                    </span>
-                  </div>
+                  {spotlightTrends.length > 1 && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpotlightIndex((prev) =>
+                            prev === 0 ? spotlightTrends.length - 1 : prev - 1
+                          )
+                        }
+                        aria-label="Previous top trend"
+                        className="p-1.5 rounded-full border border-slate-200/90 dark:border-[#2C333E] bg-white dark:bg-[#181C22] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#232933] transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="font-mono text-[11px] font-bold text-slate-600 dark:text-slate-300 px-1.5">
+                        #{spotlightIndex + 1}/{spotlightTrends.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpotlightIndex((prev) => (prev + 1) % spotlightTrends.length)
+                        }
+                        aria-label="Next top trend"
+                        className="p-1.5 rounded-full border border-slate-200/90 dark:border-[#2C333E] bg-white dark:bg-[#181C22] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#232933] transition-colors cursor-pointer"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Headline & Summary */}
-                <div className="space-y-2">
-                  <div className="inline-flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-md text-[10.5px] font-bold uppercase tracking-wider bg-amber-500/15 text-slate-950 dark:text-white border border-amber-400/40">
-                      Dominant Discourse
-                    </span>
-                  </div>
-                  <h3 className="text-[22px] sm:text-[25px] font-extrabold text-slate-900 dark:text-white leading-tight tracking-tight font-sans">
-                    {spotlightTrend?.trend_name || spotlightTrend?.label || (isLoading ? 'Analyzing Discourse...' : 'Discourse Synthesizing')}
-                  </h3>
-                  <p className="text-[13.5px] text-slate-600 dark:text-slate-300 font-normal leading-relaxed">
-                    {spotlightTrend?.trend_summary ||
-                      (spotlightTrend
-                        ? `Discovered semantic cluster #${cleanTrendId} with ${spotlightTrend.message_count} messages across monitored channels.`
-                        : isLoading
-                        ? 'Ingesting telemetry across cluster nodes...'
-                        : 'Discovered semantic topic cluster aggregated across channels.')}
-                  </p>
-                </div>
+                {(() => {
+                  const spotStatement = spotlightTrend
+                    ? formatStatementCard({
+                        rawTitle: spotlightTrend.trend_name,
+                        summary: spotlightTrend.trend_summary,
+                        keywords: spotlightTrend.representative_keywords,
+                        kind: 'trend',
+                      })
+                    : null;
+                  return (
+                    <div className="space-y-2">
+                      <h3 className="text-[22px] sm:text-[25px] font-extrabold text-slate-900 dark:text-white leading-tight tracking-tight font-sans">
+                        {spotStatement
+                          ? spotStatement.headline
+                          : isLoading
+                          ? 'Loading top topic...'
+                          : 'Top Conversation Topic'}
+                      </h3>
+                      <p className="text-[13.5px] text-slate-600 dark:text-slate-300 font-normal leading-relaxed">
+                        {spotStatement?.detail ||
+                          (spotlightTrend
+                            ? `Active across ${spotlightTrend.message_count} monitored posts and ${spotlightTrend.associated_narrative_ids?.length ?? 0} related storylines.`
+                            : isLoading
+                            ? 'Loading recent posts and topics...'
+                            : 'Most active conversation across monitored channels.')}
+                      </p>
+                    </div>
+                  );
+                })()}
 
                 {/* 4 Metric Pods (Matching Priority Tier cards style: top icon, uppercase mono label, bold number, colored text) */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 pt-1">
@@ -648,53 +648,55 @@ export const OverviewPage: React.FC = () => {
                       <BarChart3 className="w-4.5 h-4.5 text-blue-600 dark:text-blue-400" strokeWidth={1.8} />
                     </div>
                     <div className="mt-1.5">
-                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider font-mono">Volume</div>
+                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider font-mono">Posts</div>
                       <div className="text-[22px] sm:text-[24px] font-black text-slate-900 dark:text-white leading-none my-0.5 tracking-tight font-sans">
                         {spotlightTrend?.message_count ?? 0}
                       </div>
-                      <div className="text-[10.5px] font-semibold text-blue-600 dark:text-blue-400 font-sans">Active Messages</div>
+                      <div className="text-[10.5px] font-semibold text-blue-600 dark:text-blue-400 font-sans">Total Activity</div>
                     </div>
                   </div>
 
-                  {/* Dominance Pod */}
+                  {/* Share Pod */}
                   <div className="p-3 sm:p-3.5 rounded-[18px] bg-white dark:bg-[#181C22] border border-slate-200/90 dark:border-[#2C333E] hover:border-slate-300 dark:hover:border-slate-600 text-left transition-all shadow-xs hover:shadow-md flex flex-col justify-between min-h-[102px] group/pod">
                     <div>
                       <Flame className="w-4.5 h-4.5 text-amber-500 dark:text-amber-400" strokeWidth={1.8} />
                     </div>
                     <div className="mt-1.5">
-                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider font-mono">Dominance</div>
+                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider font-mono">Share</div>
                       <div className="text-[22px] sm:text-[24px] font-black text-slate-900 dark:text-white leading-none my-0.5 tracking-tight font-sans">
-                        {formatPercent(spotlightTrend?.percentage_of_dataset ?? 0)}
+                        {formatPercent(spotlightTrend?.percentage_of_dataset ?? 0, 1, true)}
                       </div>
-                      <div className="text-[10.5px] font-semibold text-amber-600 dark:text-amber-400 font-sans">Cluster Share</div>
+                      <div className="text-[10.5px] font-semibold text-amber-600 dark:text-amber-400 font-sans">Of All Posts</div>
                     </div>
                   </div>
 
-                  {/* Cluster Label Pod */}
+                  {/* Topic Reference Pod */}
                   <div className="p-3 sm:p-3.5 rounded-[18px] bg-white dark:bg-[#181C22] border border-slate-200/90 dark:border-[#2C333E] hover:border-slate-300 dark:hover:border-slate-600 text-left transition-all shadow-xs hover:shadow-md flex flex-col justify-between min-h-[102px] group/pod">
                     <div>
                       <Layers className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400" strokeWidth={1.8} />
                     </div>
                     <div className="mt-1.5">
-                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider font-mono">Cluster ID</div>
+                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider font-mono">Topic Rank</div>
                       <div className="text-[22px] sm:text-[24px] font-black text-slate-900 dark:text-white leading-none my-0.5 tracking-tight font-sans">
-                        {spotlightTrend?.cluster_label !== undefined ? `#${spotlightTrend.cluster_label}` : '—'}
+                        #{spotlightIndex + 1}
                       </div>
-                      <div className="text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400 font-sans">HDBSCAN Core</div>
+                      <div className="text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400 font-sans">
+                        {spotlightIndex === 0 ? 'Most Active' : 'Top Volume'}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Narratives Pod */}
+                  {/* Stories Pod */}
                   <div className="p-3 sm:p-3.5 rounded-[18px] bg-white dark:bg-[#181C22] border border-slate-200/90 dark:border-[#2C333E] hover:border-slate-300 dark:hover:border-slate-600 text-left transition-all shadow-xs hover:shadow-md flex flex-col justify-between min-h-[102px] group/pod">
                     <div>
                       <GitFork className="w-4.5 h-4.5 text-purple-600 dark:text-purple-400" strokeWidth={1.8} />
                     </div>
                     <div className="mt-1.5">
-                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider font-mono">Narratives</div>
+                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider font-mono">Stories</div>
                       <div className="text-[22px] sm:text-[24px] font-black text-slate-900 dark:text-white leading-none my-0.5 tracking-tight font-sans">
                         {spotlightTrend?.associated_narrative_ids?.length ?? 0}
                       </div>
-                      <div className="text-[10.5px] font-semibold text-purple-600 dark:text-purple-400 font-sans">Linked Threads</div>
+                      <div className="text-[10.5px] font-semibold text-purple-600 dark:text-purple-400 font-sans">Linked Angles</div>
                     </div>
                   </div>
                 </div>
@@ -706,9 +708,9 @@ export const OverviewPage: React.FC = () => {
                     onClick={() => {
                       const targetId = spotlightTrend?.trend_id || (cleanTrendId ? `trend_${cleanTrendId}` : '');
                       if (targetId) {
-                        navigate(`/trends/${targetId}`);
+                        navigate(resolveAppRoute(`/trends/${targetId}`, location.pathname));
                       } else {
-                        navigate('/trends');
+                        navigate(resolveAppRoute('/trends', location.pathname));
                       }
                     }}
                     className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#181D24] dark:bg-amber-400 hover:bg-slate-900 dark:hover:bg-amber-300 text-white dark:text-[#14181F] text-[13px] font-semibold shadow-md hover:shadow-amber-500/20 transition-all cursor-pointer"
@@ -789,7 +791,7 @@ export const OverviewPage: React.FC = () => {
                   return feed.map((msg, i) => (
                     <div
                       key={msg.id || i}
-                      onClick={() => navigate(`/explorer?keyword=${encodeURIComponent(msg.id || '')}`)}
+                      onClick={() => navigate(resolveAppRoute(`/explorer?keyword=${encodeURIComponent(msg.id || '')}`, location.pathname))}
                       className="p-4 rounded-[20px] bg-[#252B35] hover:bg-[#2B333E] border border-[#323946] hover:border-amber-400/50 transition-all cursor-pointer group/feed flex flex-col justify-between shadow-2xs min-h-[140px]"
                     >
                       <div>
@@ -840,7 +842,7 @@ export const OverviewPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/explorer')}
+                onClick={() => navigate(resolveAppRoute('/explorer', location.pathname))}
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-[12.5px] font-bold shadow-xs transition-all cursor-pointer shrink-0"
               >
                 <span>Launch Explorer</span>
@@ -868,7 +870,7 @@ export const OverviewPage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => navigate('/narratives')}
+            onClick={() => navigate(resolveAppRoute('/narratives', location.pathname))}
             className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#2F65F6] dark:text-[#5878C7] hover:underline transition-colors group cursor-pointer"
           >
             <span>View all narratives</span>
@@ -911,14 +913,12 @@ export const OverviewPage: React.FC = () => {
                 const densityBadge = formatEvidenceDensityBadge(item.evidence_density);
                 const isHighlighted = hoveredNarrativeId === item.narrative_id;
 
-                const rawName =
-                  item.narrative_name?.replace(/#/g, '') ||
-                  item.headline_claim ||
-                  getNarrativeDisplayName(item);
-                const displayName = rawName
-                  .replace(/–/g, ' ')
-                  .replace(/\s+Discourse$/i, '')
-                  .trim();
+                const displayName = formatHumanHeadline(
+                  item.narrative_name,
+                  item.narrative_summary || getNarrativeDisplayName(item),
+                  undefined,
+                  { kind: 'narrative' }
+                );
 
                 const coverageLabel = item.distinct_sources_count
                   ? `${item.distinct_sources_count} ${item.distinct_sources_count === 1 ? 'channel' : 'channels'}`
@@ -933,7 +933,7 @@ export const OverviewPage: React.FC = () => {
                     key={item.narrative_id}
                     onMouseEnter={() => setHoveredNarrativeId(item.narrative_id)}
                     onMouseLeave={() => setHoveredNarrativeId(null)}
-                    onClick={() => navigate(`/narratives/${item.narrative_id}`)}
+                    onClick={() => navigate(resolveAppRoute(`/narratives/${item.narrative_id}`, location.pathname))}
                     className={`flex items-center justify-between gap-6 px-4 py-2.5 rounded-[18px] cursor-pointer select-none transition-all duration-150 ${
                       isHighlighted
                         ? 'bg-[#FECB49] text-slate-950 font-medium shadow-xs'
@@ -986,7 +986,7 @@ export const OverviewPage: React.FC = () => {
                             isHighlighted ? 'text-slate-900 font-medium' : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
-                          Trend #{item.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}
+                          Topic #{Number(item.promoted_from_topic_id.replace(/^topic_|^trend_/, '')) || item.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}
                         </span>
                       </div>
 

@@ -24,7 +24,8 @@ import {
   SlidersHorizontal,
   Check,
 } from 'lucide-react';
-import { formatTimeOnly } from '../../utils/time';
+import { formatTimestamp } from '../../utils/time';
+import { cleanProseNoise } from '../../utils/narrativeIdentity';
 
 export interface ExplorerTableProps {
   items: MessageSummaryResponse[];
@@ -58,12 +59,12 @@ export const ExplorerTable: React.FC<ExplorerTableProps> = ({
     () => [
       columnHelper.accessor('published_at', {
         id: 'published_at',
-        header: 'Post time',
-        size: 110,
+        header: 'Posted (UTC)',
+        size: 165,
         enableSorting: true,
         cell: (info) => (
-          <span className="text-[#8591A5] dark:text-[#94A3B8] font-medium whitespace-nowrap font-mono text-[12px]">
-            {info.getValue() ? formatTimeOnly(info.getValue()) : '—'}
+          <span className="text-[#8591A5] dark:text-[#94A3B8] font-medium whitespace-nowrap font-mono text-[11.5px]">
+            {info.getValue() ? formatTimestamp(info.getValue()) : '—'}
           </span>
         ),
       }),
@@ -99,33 +100,37 @@ export const ExplorerTable: React.FC<ExplorerTableProps> = ({
       }),
       columnHelper.accessor('text_content', {
         id: 'text_content',
-        header: 'Canonical text excerpt',
+        header: 'Post Excerpt',
         enableSorting: false,
-        cell: (info) => (
-          <p className="text-[#111727] dark:text-[#CBD5E1] font-normal leading-relaxed line-clamp-2 max-w-lg">
-            {info.getValue() || '<media attachment / no text>'}
-          </p>
-        ),
+        cell: (info) => {
+          const raw = info.getValue();
+          const cleaned = raw ? cleanProseNoise(raw) : '';
+          return (
+            <p className="text-[#111727] dark:text-[#CBD5E1] font-normal leading-relaxed line-clamp-2 max-w-lg">
+              {cleaned || raw || 'Media attachment'}
+            </p>
+          );
+        },
       }),
       columnHelper.accessor((row) => (row.views_count ?? 0) + (row.forwards_count ?? 0), {
         id: 'interactions',
-        header: 'Interactions',
-        size: 130,
+        header: 'Engagement',
+        size: 155,
         enableSorting: true,
         cell: (info) => {
           const item = info.row.original;
           return (
-            <div className="flex items-center gap-3 text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8]">
+            <div className="flex items-center gap-3 text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap">
               {item.views_count !== null && item.views_count !== undefined && (
-                <span className="inline-flex items-center gap-1" title="Observed Views">
+                <span className="inline-flex items-center gap-1" title="Post views">
                   <Eye className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                  <span>{item.views_count.toLocaleString()}</span>
+                  <span>{item.views_count.toLocaleString()} views</span>
                 </span>
               )}
               {item.forwards_count !== null && item.forwards_count !== undefined && (
                 <span className="inline-flex items-center gap-1" title="Forwards">
                   <Share2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                  <span>{item.forwards_count}</span>
+                  <span>{item.forwards_count} fwd</span>
                 </span>
               )}
             </div>
@@ -376,11 +381,11 @@ export const ExplorerTable: React.FC<ExplorerTableProps> = ({
                   </span>
                 </div>
                 <span className="font-mono text-[#8591A5] dark:text-slate-400">
-                  {item.published_at ? formatTimeOnly(item.published_at) : '—'}
+                  {item.published_at ? formatTimestamp(item.published_at) : '—'}
                 </span>
               </div>
               <p className="text-[13px] text-[#111727] dark:text-slate-200 line-clamp-2 leading-relaxed">
-                {item.text_content || '<media attachment / no text>'}
+                {(item.text_content && cleanProseNoise(item.text_content)) || item.text_content || 'Media attachment'}
               </p>
             </div>
           ))}

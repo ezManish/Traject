@@ -140,7 +140,7 @@ export const NarrativeSentimentChart: React.FC<NarrativeSentimentChartProps> = (
       },
       legend: {
         top: 0,
-        right: 0,
+        left: 0,
         textStyle: {
           color: textColor,
           fontSize: 11,
@@ -153,9 +153,9 @@ export const NarrativeSentimentChart: React.FC<NarrativeSentimentChartProps> = (
       },
       grid: {
         left: '2%',
-        right: '4%',
+        right: '5%',
         bottom: '8%',
-        top: '16%',
+        top: '22%',
         containLabel: true,
       },
       xAxis: {
@@ -173,6 +173,7 @@ export const NarrativeSentimentChart: React.FC<NarrativeSentimentChartProps> = (
         {
           type: 'value',
           name: 'Messages',
+          nameGap: 12,
           nameTextStyle: {
             color: textColor,
             fontSize: 11,
@@ -185,7 +186,8 @@ export const NarrativeSentimentChart: React.FC<NarrativeSentimentChartProps> = (
         },
         {
           type: 'value',
-          name: 'Polarity',
+          name: 'Tone Score',
+          nameGap: 12,
           min: -1.0,
           max: 1.0,
           interval: 0.5,
@@ -193,7 +195,7 @@ export const NarrativeSentimentChart: React.FC<NarrativeSentimentChartProps> = (
             color: textColor,
             fontSize: 11,
             fontFamily: 'monospace',
-            padding: [0, 0, 0, 10],
+            padding: [0, 8, 0, 0],
           },
           axisLine: { show: false },
           splitLine: { show: false },

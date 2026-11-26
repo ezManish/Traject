@@ -1,4 +1,5 @@
-from fastapi import Depends, HTTPException, status
+import secrets
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.auth import AuthenticationError, SupabaseJWTVerifier, get_jwt_verifier
@@ -40,14 +41,40 @@ def get_forecast_service(
 # ==============================================================================
 
 
+def _authenticate_internal_service(
+    internal_key: str | None,
+    settings: APISettings,
+) -> AuthenticatedUser | None:
+    """Authenticate trusted internal service requests (e.g., Telegram Bot) via shared secret."""
+    if (
+        settings.internal_service_key
+        and internal_key
+        and secrets.compare_digest(internal_key, settings.internal_service_key)
+    ):
+        return AuthenticatedUser(
+            user_id="internal-service:telegram-bot",
+            email=None,
+            role=UserRole.NTRO_ANALYST,
+            app_metadata={"role": "ntro_analyst", "service": "internal_bot"},
+            raw_claims={"sub": "internal-service:telegram-bot", "auth_type": "internal_service_key"},
+        )
+    return None
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(http_bearer_scheme),
+    x_internal_service_key: str | None = Header(default=None, alias="X-Internal-Service-Key"),
     verifier: SupabaseJWTVerifier = Depends(get_jwt_verifier),
+    settings: APISettings = Depends(get_settings),
 ) -> AuthenticatedUser:
-    """Validate Bearer JWT and return trusted AuthenticatedUser.
+    """Validate internal service key or Bearer JWT and return trusted AuthenticatedUser.
     
-    Rejects missing, malformed, expired, or invalid tokens with HTTP 401.
+    Rejects missing, malformed, expired, or invalid credentials with HTTP 401.
     """
+    internal_user = _authenticate_internal_service(x_internal_service_key, settings)
+    if internal_user is not None:
+        return internal_user
+
     if credentials is None or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -118,9 +145,14 @@ async def require_ntro_analyst(
 
 async def get_optional_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(http_bearer_scheme),
+    x_internal_service_key: str | None = Header(default=None, alias="X-Internal-Service-Key"),
     verifier: SupabaseJWTVerifier = Depends(get_jwt_verifier),
+    settings: APISettings = Depends(get_settings),
 ) -> AuthenticatedUser | None:
     """Extract authenticated user if present; returns None if anonymous or invalid."""
+    internal_user = _authenticate_internal_service(x_internal_service_key, settings)
+    if internal_user is not None:
+        return internal_user
     if credentials is None or not credentials.credentials:
         return None
     try:

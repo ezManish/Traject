@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useLocation, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Users,
@@ -8,12 +8,13 @@ import {
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { formatPriorityTierBadge } from '../../utils/telemetryFormatters';
-import { getNarrativeDisplayName } from '../../utils/narrativeIdentity';
+import { getNarrativeDisplayName, formatHumanHeadline, resolveAppRoute } from '../../utils/narrativeIdentity';
 import { communityService } from '../../services/communityService';
 import type { CommunityCluster } from '../../types/communities';
 
 export const CommunityDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const [community, setCommunity] = useState<CommunityCluster | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'sources' | 'narratives' | 'resonance'>('sources');
@@ -59,7 +60,7 @@ export const CommunityDetailPage: React.FC = () => {
         <p className="text-[13px] text-[#8591A5] dark:text-slate-400">
           The requested community identifier does not match any active cluster in the current corpus.
         </p>
-        <Link to="/communities">
+        <Link to={resolveAppRoute('/communities', location.pathname)}>
           <Button
             variant="secondary"
             size="sm"
@@ -77,7 +78,7 @@ export const CommunityDetailPage: React.FC = () => {
       {/* 1. Back Navigation & Action Bar */}
       <div className="flex items-center justify-between">
         <Link
-          to="/communities"
+          to={resolveAppRoute('/communities', location.pathname)}
           className="inline-flex items-center gap-2 text-[13px] font-mono text-[#8591A5] hover:text-[#111727] dark:hover:text-[#F8FAFC] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -97,10 +98,7 @@ export const CommunityDetailPage: React.FC = () => {
                   color: community.accent_color,
                 }}
               >
-                {community.domain_display}
-              </span>
-              <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[#8591A5] dark:text-slate-400">
-                Cluster ID: {community.id}
+                Monitored Community
               </span>
             </div>
 
@@ -129,7 +127,7 @@ export const CommunityDetailPage: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-slate-100 dark:border-[#252B32]">
           <div className="p-4 rounded-[20px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A]">
             <span className="text-[11px] font-mono text-[#8591A5] dark:text-slate-400 uppercase block">
-              Member Sources
+              Channels
             </span>
             <span className="text-[20px] font-bold font-mono text-[#111727] dark:text-slate-100 mt-1 block">
               {community.source_count} channels
@@ -137,7 +135,7 @@ export const CommunityDetailPage: React.FC = () => {
           </div>
           <div className="p-4 rounded-[20px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A]">
             <span className="text-[11px] font-mono text-[#8591A5] dark:text-slate-400 uppercase block">
-              Corpus Messages
+              Total Posts
             </span>
             <span className="text-[20px] font-bold font-mono text-[#111727] dark:text-slate-100 mt-1 block">
               {community.total_messages.toLocaleString()}
@@ -145,7 +143,7 @@ export const CommunityDetailPage: React.FC = () => {
           </div>
           <div className="p-4 rounded-[20px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A]">
             <span className="text-[11px] font-mono text-[#8591A5] dark:text-slate-400 uppercase block">
-              Active Narratives
+              Active Stories
             </span>
             <span className="text-[20px] font-bold font-mono text-[#111727] dark:text-slate-100 mt-1 block">
               {community.active_narratives_count}
@@ -233,19 +231,27 @@ export const CommunityDetailPage: React.FC = () => {
                       {src.message_count.toLocaleString()} msgs
                     </td>
                     <td className="px-6 py-4 font-mono font-medium text-[#2F65F6] dark:text-[#93C5FD]">
-                      {src.narratives_count} narratives
+                      {src.narratives_count > 0
+                        ? `${src.narratives_count} ${src.narratives_count === 1 ? 'story' : 'stories'}`
+                        : 'Topic match'}
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex flex-wrap gap-1.5">
-                        {src.top_topics.map((t) => (
-                          <span
-                            key={t}
-                            className="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-[#2F65F6] dark:text-[#93C5FD] text-[11px] font-mono border border-blue-100 dark:border-blue-900/40"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                      </div>
+                      {src.top_topics.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {src.top_topics.map((t) => (
+                            <span
+                              key={t}
+                              className="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-[#2F65F6] dark:text-[#93C5FD] text-[11px] font-mono border border-blue-100 dark:border-blue-900/40"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[11.5px] text-slate-400 dark:text-slate-500">
+                          General domain feed
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -283,10 +289,15 @@ export const CommunityDetailPage: React.FC = () => {
                 </div>
 
                 <Link
-                  to={`/narratives/${encodeURIComponent(n.narrative_id)}`}
+                  to={resolveAppRoute(`/narratives/${encodeURIComponent(n.narrative_id)}`, location.pathname)}
                   className="text-[16px] font-bold text-[#111727] dark:text-slate-100 hover:text-[#2F65F6] dark:hover:text-[#5878C7] transition-colors block"
                 >
-                  {getNarrativeDisplayName(n)}
+                  {formatHumanHeadline(
+                    n.narrative_name,
+                    n.narrative_summary || n.headline_claim || getNarrativeDisplayName(n),
+                    undefined,
+                    { kind: 'narrative' }
+                  )}
                 </Link>
 
                 <div className="text-[12px] font-mono text-[#8591A5] dark:text-slate-400 flex items-center gap-3">
@@ -306,7 +317,7 @@ export const CommunityDetailPage: React.FC = () => {
                   </span>
                 </div>
 
-                <Link to={`/narratives/${encodeURIComponent(n.narrative_id)}`}>
+                <Link to={resolveAppRoute(`/narratives/${encodeURIComponent(n.narrative_id)}`, location.pathname)}>
                   <Button
                     variant="secondary"
                     size="sm"
@@ -346,7 +357,7 @@ export const CommunityDetailPage: React.FC = () => {
 
               <div className="mt-5 pt-3.5 border-t border-slate-100 dark:border-[#252B32]">
                 <Link
-                  to={`/communities/${encodeURIComponent(co.community_id)}`}
+                  to={resolveAppRoute(`/communities/${encodeURIComponent(co.community_id)}`, location.pathname)}
                   className="text-[12px] font-mono font-bold text-[#2F65F6] dark:text-[#93C5FD] hover:underline inline-flex items-center gap-1"
                 >
                   <span>View Resonant Community</span>

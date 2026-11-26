@@ -153,7 +153,7 @@ export const ExplorerPage: React.FC = () => {
       }
 
       if (newItems.length === 0) return prev;
-      return [...newItems, ...prev];
+      return [...newItems, ...prev].slice(0, filters.page_size || 10);
     });
 
     if (totalCorpusCount && totalCorpusCount > totalItems) {

@@ -58,7 +58,7 @@ export const EmergingTrendsFilters: React.FC<EmergingTrendsFiltersProps> = ({
                   : 'text-[#8591A5] hover:text-[#111727] dark:hover:text-white'
               }`}
             >
-              6h Horizon (Auxiliary)
+              6h Horizon (Short-term)
             </button>
           </div>
           {horizon === '6h' && (
@@ -70,7 +70,7 @@ export const EmergingTrendsFilters: React.FC<EmergingTrendsFiltersProps> = ({
 
         <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#8591A5] dark:text-slate-400">
           <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span>Algorithmic Parameters</span>
+          <span>Display Filters</span>
         </div>
       </div>
 

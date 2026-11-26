@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Activity, Zap, ArrowRight, Layers } from 'lucide-react';
 import type { EmergingTrendForecast } from '../../types/forecasting';
 import {
@@ -9,6 +9,7 @@ import {
   formatConfidence,
   formatTopicDisplayName,
 } from '../../utils/forecastingFormatters';
+import { formatStatementCard, resolveAppRoute } from '../../utils/narrativeIdentity';
 import { AnimatedProgressBar } from '../ui/AnimatedProgressBar';
 
 interface EmergingTrendCardProps {
@@ -16,18 +17,28 @@ interface EmergingTrendCardProps {
 }
 
 export const EmergingTrendCard: React.FC<EmergingTrendCardProps> = ({ forecast }) => {
+  const location = useLocation();
   const tierInfo = formatForecastTier(forecast.forecast_tier);
   const trajectoryInfo = formatTrajectory(forecast.trajectory_phase);
   const confidenceInfo = formatConfidence(forecast.confidence_tier);
-  const topicTitle = formatTopicDisplayName(
+  const rawTopicTitle = formatTopicDisplayName(
     forecast.topic_id,
     forecast.topic_name,
     forecast.topic_keywords
   );
+  const statement = formatStatementCard({
+    rawTitle: rawTopicTitle,
+    summary: forecast.topic_summary,
+    keywords: forecast.topic_keywords,
+    phase: forecast.trajectory_phase,
+    kind: 'emerging',
+  });
 
   // Clean identifier for trend dossier navigation
   const cleanId = forecast.topic_id.replace(/^topic_|^trend_/, '');
-  const targetRoute = `/trends/${cleanId}`;
+  const causalNumMatch = cleanId.match(/^causal_\d+_\d+_(\d+)$/);
+  const displayTopicNum = causalNumMatch ? String(Number(causalNumMatch[1])) : cleanId;
+  const targetRoute = resolveAppRoute(`/trends/${cleanId}`, location.pathname);
 
   return (
     <div
@@ -58,24 +69,29 @@ export const EmergingTrendCard: React.FC<EmergingTrendCardProps> = ({ forecast }
             </span>
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium border shadow-2xs ${confidenceInfo.badgeClass}`}
-              title={`Confidence: ${confidenceInfo.label}`}
+              title={`Forecast Confidence: ${confidenceInfo.label}`}
             >
-              <span>{confidenceInfo.label}</span>
+              <span>Confidence: {confidenceInfo.label}</span>
             </span>
           </div>
         </div>
 
         {/* Topic Title & Meta Capsules */}
         <div className="mb-4">
-          <h3 className="text-[17px] font-bold text-[#111727] dark:text-slate-100 group-hover:text-[#2F65F6] dark:group-hover:text-[#93C5FD] transition-colors line-clamp-1 tracking-tight">
-            {topicTitle}
+          <h3 className="text-[16.5px] font-bold text-[#111727] dark:text-slate-100 group-hover:text-[#2F65F6] dark:group-hover:text-[#93C5FD] transition-colors line-clamp-2 min-h-[44px] leading-snug tracking-tight">
+            {statement.headline}
           </h3>
-          <div className="flex items-center gap-2 mt-2 text-[11px] flex-wrap">
+          {statement.detail && (
+            <p className="text-[12px] text-[#64748B] dark:text-slate-400 line-clamp-2 min-h-[38px] mt-1 leading-relaxed">
+              {statement.detail}
+            </p>
+          )}
+          <div className="flex items-center gap-2 mt-2.5 text-[11px] flex-wrap">
             <span className="font-mono px-2.5 py-0.5 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[#8591A5] dark:text-slate-400">
-              ID: {forecast.topic_id}
+              Topic #{displayTopicNum}
             </span>
             <span className="font-mono px-2.5 py-0.5 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[#8591A5] dark:text-slate-400">
-              {forecast.horizon_hours}h Horizon
+              Next {forecast.horizon_hours}h
             </span>
           </div>
         </div>
@@ -84,7 +100,7 @@ export const EmergingTrendCard: React.FC<EmergingTrendCardProps> = ({ forecast }
         <div className="p-4 rounded-[20px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] mb-4 space-y-2">
           <div className="flex items-baseline justify-between">
             <span className="text-[10px] font-mono font-bold text-[#8591A5] dark:text-slate-400 uppercase tracking-wider">
-              Emerging Trend Score
+              Momentum Score
             </span>
             <span className="text-[20px] font-bold font-mono text-[#2F65F6] dark:text-[#93C5FD]">
               {formatForecastScore(forecast.forecast_score)}
@@ -103,27 +119,53 @@ export const EmergingTrendCard: React.FC<EmergingTrendCardProps> = ({ forecast }
           <div className="p-3.5 rounded-[18px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A]">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#8591A5] dark:text-slate-400 font-bold mb-1">
               <Activity className="w-3.5 h-3.5 text-[#2F65F6] dark:text-[#93C5FD]" />
-              <span>24h Volume</span>
+              <span>Past 24h Posts</span>
             </div>
             <div className="font-mono text-[#111727] dark:text-slate-100 font-bold text-[14px]">
-              {forecast.messages_24h.toLocaleString()} <span className="text-[10px] font-normal text-[#8591A5]">msgs</span>
+              {forecast.messages_24h.toLocaleString()} <span className="text-[10px] font-normal text-[#8591A5]">posts</span>
             </div>
             <div className="text-[10px] font-mono text-[#8591A5] dark:text-slate-400 mt-0.5">
-              Historical: {forecast.historical_message_count.toLocaleString()}
+              Earlier: {forecast.historical_message_count.toLocaleString()}
             </div>
           </div>
 
           <div className="p-3.5 rounded-[18px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A]">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#8591A5] dark:text-slate-400 font-bold mb-1">
               <Zap className="w-3.5 h-3.5 text-amber-500" />
-              <span>6h Velocity</span>
+              <span>Pace (6h)</span>
             </div>
             <div className="font-mono text-[#111727] dark:text-slate-100 font-bold text-[14px]">
-              {forecast.velocity_6h.toFixed(1)} <span className="text-[10px] font-normal text-[#8591A5]">/hr</span>
+              {forecast.velocity_6h.toFixed(1)} <span className="text-[10px] font-normal text-[#8591A5]">posts/hr</span>
             </div>
-            <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">
-              Growth: {forecast.growth_velocity.toFixed(2)}x
-            </div>
+            {(() => {
+              const g = forecast.growth_velocity;
+              if (g > 1.05) {
+                return (
+                  <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">
+                    {g.toFixed(2)}x vs 24h avg
+                  </div>
+                );
+              }
+              if (g >= 0.95) {
+                return (
+                  <div className="text-[10px] font-mono text-slate-600 dark:text-slate-400 font-semibold mt-0.5">
+                    Steady vs 24h avg
+                  </div>
+                );
+              }
+              if (g > 0) {
+                return (
+                  <div className="text-[10px] font-mono text-amber-600 dark:text-amber-400 font-semibold mt-0.5">
+                    {Math.round((1 - g) * 100)}% below 24h avg
+                  </div>
+                );
+              }
+              return (
+                <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+                  No posts in last 6h
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>
@@ -136,7 +178,7 @@ export const EmergingTrendCard: React.FC<EmergingTrendCardProps> = ({ forecast }
           id={`explore-topic-${forecast.topic_id}`}
         >
           <Layers className="w-3.5 h-3.5 text-[#8591A5] dark:text-slate-400" />
-          <span>Explore Trend Dossier</span>
+          <span>View Topic Details</span>
           <ArrowRight className="w-3.5 h-3.5 text-[#8591A5] group-hover/btn:translate-x-1 group-hover/btn:text-amber-500 transition-all" />
         </Link>
       </div>

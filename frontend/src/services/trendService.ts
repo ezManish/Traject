@@ -142,8 +142,13 @@ function joinTrendsWithNarratives(
       }
     }
 
-    // Sort deterministically by priority_signal_score descending
-    matchedNarratives.sort((a, b) => b.priority_signal_score - a.priority_signal_score);
+    // Sort deterministically by dominance first, then priority_signal_score descending
+    matchedNarratives.sort((a, b) => {
+      const domA = a.is_dominant ? 1 : 0;
+      const domB = b.is_dominant ? 1 : 0;
+      if (domA !== domB) return domB - domA;
+      return b.priority_signal_score - a.priority_signal_score;
+    });
 
     // Pre-calculate search corpus for instant sub-millisecond filtering
     const keywordsStr = (trend.representative_keywords || []).map((k) => k.keyword).join(' ');
@@ -169,6 +174,7 @@ function joinTrendsWithNarratives(
 
 /** In-memory cache of all trends joined with narratives */
 let cachedAllTrends: TrendWithNarratives[] | null = null;
+let cachedAllPublicTrends: TrendWithNarratives[] | null = null;
 let cachedAllNarratives: NarrativeSummaryResponse[] | null = null;
 
 export const trendService = {
@@ -177,6 +183,7 @@ export const trendService = {
    */
   clearCache(): void {
     cachedAllTrends = null;
+    cachedAllPublicTrends = null;
     cachedAllNarratives = null;
   },
 
@@ -184,14 +191,14 @@ export const trendService = {
    * Fetches all narratives across all pages and caches in-memory
    */
   async getAllNarratives(options?: { skipCache?: boolean }): Promise<NarrativeSummaryResponse[]> {
-    if (cachedAllNarratives && !options?.skipCache) {
+    if (cachedAllNarratives && cachedAllNarratives.length > 0 && !options?.skipCache) {
       return cachedAllNarratives;
     }
 
-    let allNarratives: NarrativeSummaryResponse[] = [];
+    const allNarratives: NarrativeSummaryResponse[] = [];
     try {
       const firstRes = await telemetryApi.getNarratives({ page: 1, page_size: 100 }, options);
-      allNarratives = [...(firstRes.data || [])];
+      allNarratives.push(...(firstRes.data || []));
 
       if (firstRes.meta && firstRes.meta.total_pages > 1) {
         const remainingPages: Promise<any>[] = [];
@@ -205,26 +212,32 @@ export const trendService = {
           allNarratives.push(...(r.data || []));
         }
       }
+
+      if (allNarratives.length > 0) {
+        cachedAllNarratives = allNarratives;
+      }
     } catch (narrativeErr) {
       console.warn('Unable to load full narrative list:', narrativeErr);
+      // Do not cache empty results on error (e.g., transient 401 during auth hydration)
     }
 
-    cachedAllNarratives = allNarratives;
     return allNarratives;
   },
 
   /**
    * Fetches paginated trends and joins each with its authentic associated narratives.
+   * When includeNarratives is false (e.g. unauthenticated Public Portal), skips protected /narratives calls.
    */
   async getTrendsWithNarratives(
     params?: TrendQueryParams,
-    options?: { skipCache?: boolean }
+    options?: { skipCache?: boolean; includeNarratives?: boolean }
   ): Promise<{
     trends: TrendWithNarratives[];
     meta: TrendListResponse['meta'];
   }> {
     const trendsRes = await telemetryApi.getTrends(params, options);
-    const allNarratives = await this.getAllNarratives(options);
+    const includeNarratives = options?.includeNarratives !== false;
+    const allNarratives = includeNarratives ? await this.getAllNarratives(options) : [];
     const trends = joinTrendsWithNarratives(trendsRes.data, allNarratives);
 
     return {
@@ -235,13 +248,17 @@ export const trendService = {
 
   /**
    * Fetches the complete catalog of all trends across all pages (345 trends),
-   * joins with narratives, and caches for instantaneous global client-side searching.
+   * optionally joins with narratives, and caches separately by auth scope.
    */
   async getAllTrendsWithNarratives(
-    options?: { skipCache?: boolean }
+    options?: { skipCache?: boolean; includeNarratives?: boolean }
   ): Promise<TrendWithNarratives[]> {
-    if (cachedAllTrends && !options?.skipCache) {
+    const includeNarratives = options?.includeNarratives !== false;
+    if (includeNarratives && cachedAllTrends && !options?.skipCache) {
       return cachedAllTrends;
+    }
+    if (!includeNarratives && cachedAllPublicTrends && !options?.skipCache) {
+      return cachedAllPublicTrends;
     }
 
     // 1. Fetch page 1 (up to 100 items)
@@ -271,11 +288,17 @@ export const trendService = {
       }
     }
 
-    // 3. Fetch all narratives & join
-    const allNarratives = await this.getAllNarratives(options);
+    // 3. Fetch all narratives when authorized & join
+    const allNarratives = includeNarratives ? await this.getAllNarratives(options) : [];
     const joinedTrends = joinTrendsWithNarratives(allRawTrends, allNarratives);
 
-    cachedAllTrends = joinedTrends;
+    if (includeNarratives) {
+      if (allNarratives.length > 0) {
+        cachedAllTrends = joinedTrends;
+      }
+    } else {
+      cachedAllPublicTrends = joinedTrends;
+    }
     return joinedTrends;
   },
 };

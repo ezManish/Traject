@@ -28,6 +28,7 @@ export type ConfidenceTier =
 export interface EmergingTrendForecast {
   topic_id: string;
   topic_name?: string | null;
+  topic_summary?: string | null;
   topic_keywords?: string[];
   cutoff_at: string;
   horizon_hours: number;

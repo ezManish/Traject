@@ -139,10 +139,14 @@ export function formatDecimal(val: number | null | undefined, decimals = 2): str
   return val.toFixed(decimals);
 }
 
-export function formatPercent(val: number | null | undefined, decimals = 1): string {
+export function formatPercent(
+  val: number | null | undefined,
+  decimals = 1,
+  alreadyPercent = false
+): string {
   if (val === null || val === undefined || isNaN(val)) return '—';
-  // If val is in [0, 1], convert to [0, 100]
-  const pct = val <= 1.0 ? val * 100 : val;
+  // If alreadyPercent is true (e.g., percentage_of_dataset in [0, 100]), avoid scaling values <= 1.0 by 100
+  const pct = !alreadyPercent && val <= 1.0 ? val * 100 : val;
   return `${pct.toFixed(decimals)}%`;
 }
 

@@ -3,6 +3,7 @@ import { Handle, Position, type NodeProps, type Node } from '@xyflow/react';
 import { GitBranch, Hash, Send, Radio, Globe, MessageSquare, TrendingUp, Tag, ExternalLink } from 'lucide-react';
 import type { PriorityTier } from '../../../types/api';
 import { resolveTelegramMessageUrl } from '../../../utils/channelRegistry';
+import { formatStoryLabel, formatTopicLabel } from '../../../utils/narrativeIdentity';
 
 export interface NarrativeNodeData extends Record<string, unknown> {
   narrativeId: string;
@@ -92,7 +93,7 @@ export const NarrativeNode = memo(({ data, selected }: NodeProps<Node<NarrativeN
           <div className="flex items-center gap-1.5 min-w-0">
             <GitBranch className="w-3.5 h-3.5 text-[#FF6D5A] shrink-0" />
             <span className="font-mono text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8] uppercase tracking-wider truncate">
-              {data.narrativeId}
+              {formatStoryLabel(data.narrativeId.replace(/^narrative:/, ''))}
             </span>
           </div>
           <span
@@ -157,7 +158,7 @@ export const TopicNode = memo(({ data, selected }: NodeProps<Node<TopicNodeData>
           <div className="flex items-center gap-1.5 min-w-0">
             <Hash className="w-3.5 h-3.5 text-[#2F65F6] shrink-0" />
             <span className="font-mono text-[11px] font-bold text-[#111727] dark:text-[#F8FAFC]">
-              Trend #{(data.topicId || '').replace(/^topic_|^trend_/, '') || data.clusterLabel}
+              {data.topicId ? formatTopicLabel(data.topicId) : `Topic #${data.clusterLabel}`}
             </span>
           </div>
           <span className="text-[10px] font-mono text-[#64748B] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
@@ -263,7 +264,10 @@ export const TrendNode = memo(({ data, selected }: NodeProps<Node<TrendNodeData>
     ? 'opacity-100 ring-2 ring-[#2F65F6]/50 border-[#2F65F6] shadow-md z-20'
     : 'border-[#2F65F6]/80 dark:border-[#3B82F6]/70 shadow-sm opacity-100';
 
-  const cleanId = (data.trendId || data.topicId || '').replace(/^trend_|^topic_/, '');
+  const rawId = (data.trendId || data.topicId || '')
+    .replace(/^(trend|topic):/, '')
+    .replace(/^(trend|topic)_/, '');
+  const cleanId = Number.isNaN(Number(rawId)) ? rawId : String(Number(rawId));
 
   return (
     <div
@@ -288,13 +292,19 @@ export const TrendNode = memo(({ data, selected }: NodeProps<Node<TrendNodeData>
               <TrendingUp className="w-3.5 h-3.5 text-[#2F65F6]" />
             </div>
             <span className="font-mono text-[12px] font-bold text-[#111727] dark:text-[#F8FAFC] truncate">
-              Trend #{cleanId}
+              Topic #{cleanId}
             </span>
           </div>
           <span className="text-[10px] font-mono font-bold text-[#2F65F6] dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-900/40 shrink-0">
-            {data.messageCount} msgs
+            {data.messageCount} posts
           </span>
         </div>
+
+        {data.trendName && (
+          <p className="text-[12px] font-semibold text-[#111727] dark:text-slate-100 line-clamp-2 leading-snug">
+            {data.trendName}
+          </p>
+        )}
 
         {data.keywords && data.keywords.length > 0 && (
           <div className="flex flex-wrap gap-1 pt-1">
@@ -364,7 +374,12 @@ export const EntityNode = memo(({ data, selected }: NodeProps<Node<EntityNodeDat
             </span>
           </div>
           <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded font-bold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-900/40">
-            {data.category || 'entity'}
+            {(data.category || 'entity')
+              .replace(/^gazetteer_geo$/i, 'Location')
+              .replace(/^gazetteer_org$/i, 'Org')
+              .replace(/^handle$/i, 'Channel')
+              .replace(/^hashtag$/i, 'Tag')
+              .replace(/^domain$/i, 'Web')}
           </span>
         </div>
 
@@ -412,7 +427,10 @@ export const MessageNode = memo(({ data, selected }: NodeProps<Node<MessageNodeD
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <MessageSquare className="w-3 h-3 text-[#2F65F6] shrink-0" />
           <span className="font-mono text-[10px] font-bold text-[#111727] dark:text-[#F8FAFC] truncate">
-            {data.messageId}
+            {(() => {
+              const parts = (data.messageId || '').split(':');
+              return parts.length > 1 ? `Post #${parts[parts.length - 1]}` : data.messageId;
+            })()}
           </span>
         </div>
         {telegramUrl && (

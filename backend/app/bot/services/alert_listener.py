@@ -49,9 +49,12 @@ class WebSocketAlertListener:
         backoff = 2.0
         while self._is_running:
             try:
+                ws_headers: dict[str, str] = {}
+                if self.settings.internal_service_key:
+                    ws_headers["X-Internal-Service-Key"] = self.settings.internal_service_key
                 async with aiohttp.ClientSession() as session:
                     logger.info("[WS-Alerts] Connecting to %s...", self.ws_url)
-                    async with session.ws_connect(self.ws_url, heartbeat=20.0) as ws:
+                    async with session.ws_connect(self.ws_url, headers=ws_headers, heartbeat=20.0) as ws:
                         logger.info("[WS-Alerts] Connected to live backend stream.")
                         backoff = 2.0  # Reset backoff on successful connection
 

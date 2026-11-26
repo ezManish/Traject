@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Eye,
@@ -9,11 +9,9 @@ import {
   Tag,
   AlertTriangle,
   GitBranch,
-  Sparkles,
   Zap,
   ArrowUpRight,
   ChevronRight,
-  TrendingUp,
   Compass,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -21,6 +19,8 @@ import { telemetryApi } from '../../services/telemetryApi';
 import { trendService, getCleanTrendId } from '../../services/trendService';
 import { TopicDetailData, NarrativeSummaryResponse } from '../../types/api';
 import { formatPercent } from '../../utils/telemetryFormatters';
+import { cleanProseNoise, formatHumanHeadline, resolveAppRoute } from '../../utils/narrativeIdentity';
+import { useRole } from '../../contexts/RoleContext';
 import { KeywordScoresBarChart } from '../../components/ui/charts';
 import { TrendNodeGraph } from '../../components/trends/TrendNodeGraph';
 import { TrendSentimentChart } from '../../components/trends/TrendSentimentChart';
@@ -31,6 +31,9 @@ import { scrollToTop } from '../../utils/scroll';
 export const TrendDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { isNtroAnalyst } = useRole();
+  const basePrefix = location.pathname.startsWith('/console') ? '/console' : '';
 
   const [trend, setTrend] = useState<TopicDetailData | null>(null);
   const [associatedNarratives, setAssociatedNarratives] = useState<NarrativeSummaryResponse[]>([]);
@@ -38,6 +41,34 @@ export const TrendDetailPage: React.FC = () => {
   const [isError, setIsError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isWatching, setIsWatching] = useState(false);
+
+  const filteredEntities = React.useMemo(() => {
+    const raw = trend?.entities || [];
+    const ALLOWED_SHORT = new Set(['USA', 'UAE', 'UK', 'UN', 'EU', 'US', 'FBI', 'CIA', 'NSA', 'AI', 'G7', 'G20']);
+    const preFiltered = raw.filter((ent) => {
+      const txt = cleanProseNoise(ent.text || '').trim();
+      if (!txt) return false;
+      if (/(\+18|\bcom\s*\+|\bhttp)/i.test(txt)) return false;
+      if (/^[^a-zA-Z0-9]+$/.test(txt)) return false;
+      if (txt.length < 4 && !ALLOWED_SHORT.has(txt.toUpperCase())) return false;
+      return true;
+    });
+
+    const loweredAll = preFiltered.map((e) => cleanProseNoise(e.text).trim().toLowerCase());
+    const seen = new Set<string>();
+    return preFiltered.filter((_, idx) => {
+      const lower = loweredAll[idx];
+      if (seen.has(lower)) return false;
+      if (
+        lower.length <= 7 &&
+        loweredAll.some((other, oIdx) => oIdx !== idx && other.length > lower.length + 1 && other.endsWith(lower))
+      ) {
+        return false;
+      }
+      seen.add(lower);
+      return true;
+    });
+  }, [trend?.entities]);
 
   useEffect(() => {
     if (!id) return;
@@ -47,10 +78,10 @@ export const TrendDetailPage: React.FC = () => {
 
     const loadData = async () => {
       try {
-        // 1. Fetch trend record and full catalog of all 345 narratives in parallel
+        // 1. Fetch trend record (and full narrative catalog only when authorized)
         const [trendRes, allNarratives] = await Promise.all([
           telemetryApi.getTrendById(id),
-          trendService.getAllNarratives(),
+          isNtroAnalyst ? trendService.getAllNarratives() : Promise.resolve([]),
         ]);
 
         const t = trendRes.data;
@@ -61,35 +92,31 @@ export const TrendDetailPage: React.FC = () => {
         const rawTrendId = ((t as any).trend_id || '').trim();
         const associatedIds = new Set(t.associated_narrative_ids || []);
 
-        // 2. Comprehensive matching across associated IDs, clean ID, raw topic ID, and numeric normalization
-        const matched: NarrativeSummaryResponse[] = allNarratives.filter((n) => {
-          // A. Direct narrative ID in trend's associated_narrative_ids
-          if (associatedIds.has(n.narrative_id)) return true;
+        const matched: NarrativeSummaryResponse[] = isNtroAnalyst
+          ? allNarratives.filter((n) => {
+              if (associatedIds.has(n.narrative_id)) return true;
+              const nTopicClean = getCleanTrendId(n.promoted_from_topic_id);
+              if (nTopicClean && nTopicClean === cleanId) return true;
+              if (n.promoted_from_topic_id === rawTopicId || n.promoted_from_topic_id === rawTrendId) return true;
+              const cleanInt = parseInt(cleanId, 10);
+              const nTopicInt = parseInt(nTopicClean, 10);
+              if (!isNaN(cleanInt) && !isNaN(nTopicInt) && cleanInt === nTopicInt) return true;
+              return false;
+            })
+          : [];
 
-          // B. Match by promoted_from_topic_id
-          const nTopicClean = getCleanTrendId(n.promoted_from_topic_id);
-          if (nTopicClean && nTopicClean === cleanId) return true;
-          if (n.promoted_from_topic_id === rawTopicId || n.promoted_from_topic_id === rawTrendId) return true;
-
-          // C. Numeric ID normalization (e.g. "89" === "089")
-          const cleanInt = parseInt(cleanId, 10);
-          const nTopicInt = parseInt(nTopicClean, 10);
-          if (!isNaN(cleanInt) && !isNaN(nTopicInt) && cleanInt === nTopicInt) return true;
-
-          return false;
-        });
-
-        // 3. Fallback: If trend has associated_narrative_ids not captured in allNarratives, fetch directly
-        const missingIds = (t.associated_narrative_ids || []).filter(
-          (nid) => !matched.some((m) => m.narrative_id === nid)
-        );
-        if (missingIds.length > 0) {
-          const directResults = await Promise.allSettled(
-            missingIds.map((nid) => telemetryApi.getNarrativeById(nid))
+        if (isNtroAnalyst) {
+          const missingIds = (t.associated_narrative_ids || []).filter(
+            (nid) => !matched.some((m) => m.narrative_id === nid)
           );
-          for (const res of directResults) {
-            if (res.status === 'fulfilled' && res.value?.data) {
-              matched.push(res.value.data as any);
+          if (missingIds.length > 0) {
+            const directResults = await Promise.allSettled(
+              missingIds.map((nid) => telemetryApi.getNarrativeById(nid))
+            );
+            for (const res of directResults) {
+              if (res.status === 'fulfilled' && res.value?.data) {
+                matched.push(res.value.data as any);
+              }
             }
           }
         }
@@ -107,7 +134,7 @@ export const TrendDetailPage: React.FC = () => {
     };
 
     loadData();
-  }, [id]);
+  }, [id, isNtroAnalyst]);
 
   if (isLoading) {
     return (
@@ -129,7 +156,7 @@ export const TrendDetailPage: React.FC = () => {
               variant="secondary"
               size="sm"
               leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
-              onClick={() => navigate('/trends')}
+              onClick={() => navigate(resolveAppRoute('/trends', location.pathname))}
             >
               Return to Trends
             </Button>
@@ -142,7 +169,7 @@ export const TrendDetailPage: React.FC = () => {
           <p className="text-[13px] text-rose-700 dark:text-rose-300 max-w-md mx-auto">
             {errorMessage || `Trend "${id}" does not exist or has decayed.`}
           </p>
-          <Button variant="secondary" size="sm" onClick={() => navigate('/trends')}>
+          <Button variant="secondary" size="sm" onClick={() => navigate(resolveAppRoute('/trends', location.pathname))}>
             Back to Trends List
           </Button>
         </div>
@@ -151,12 +178,42 @@ export const TrendDetailPage: React.FC = () => {
   }
 
   const cleanTrendId = ((trend as any).trend_id || trend.topic_id || id || '').replace(/^topic_|^trend_/, '');
+  const displayTrendNumber = Number.isNaN(Number(cleanTrendId)) ? cleanTrendId : String(Number(cleanTrendId));
+  const humanTrendTitle = formatHumanHeadline(
+    trend.trend_name,
+    trend.trend_summary,
+    trend.representative_keywords,
+    { kind: 'trend' }
+  );
+  const cleanedSummary = trend.trend_summary ? cleanProseNoise(trend.trend_summary) : '';
+  const summaryRemainder = (() => {
+    if (!cleanedSummary) return '';
+    const normTitle = humanTrendTitle.replace(/[….\s]+$/g, '').toLowerCase();
+    const sentences = cleanedSummary.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+    const extra = sentences.filter((s) => {
+      const ns = s.replace(/[….\s]+$/g, '').toLowerCase();
+      return ns !== normTitle && !normTitle.startsWith(ns);
+    });
+    return extra.join(' ').trim();
+  })();
+
+  const filteredKeywords = (trend.representative_keywords || []).filter((kw) => {
+    const k = kw.keyword.trim().toLowerCase();
+    return k.length > 2 && !/^(breaking|actively|least|sells|sco|analyzing|insert|position|aims|attributes|pierluigi)$/.test(k);
+  });
+
+  const dateWindowLabel = trend.temporal?.first_published_at
+    ? `${new Date(trend.temporal.first_published_at).toLocaleDateString()} — ${
+        trend.temporal.last_published_at
+          ? new Date(trend.temporal.last_published_at).toLocaleDateString()
+          : 'Active'
+      }`
+    : null;
 
   return (
     <div className="space-y-7 sm:space-y-8 font-sans pb-16 relative">
       {/* =========================================================================
           ZONE 1: HIGH-IMPACT PROMINENT NAVIGATION & IDENTITY DOCK
-          Authoritative, big Trend ID presence with breadcrumb context
           ========================================================================= */}
       <section className="space-y-4 pt-1">
         {/* Navigation Ribbon Bar */}
@@ -164,7 +221,7 @@ export const TrendDetailPage: React.FC = () => {
           {/* Left: Clean, Authentic Breadcrumbs */}
           <nav aria-label="Breadcrumb context" className="flex items-center gap-2 text-[12.5px] font-sans">
             <Link
-              to="/overview"
+              to={basePrefix ? `${basePrefix}/overview` : '/'}
               onClick={() => scrollToTop(true)}
               className="text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
             >
@@ -172,7 +229,7 @@ export const TrendDetailPage: React.FC = () => {
             </Link>
             <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />
             <Link
-              to="/trends"
+              to={`${basePrefix}/trends`}
               onClick={() => scrollToTop(true)}
               className="text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
             >
@@ -180,7 +237,7 @@ export const TrendDetailPage: React.FC = () => {
             </Link>
             <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />
             <span className="font-mono text-[12px] font-semibold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 rounded-md border border-slate-200/80 dark:border-slate-700/60">
-              #{cleanTrendId}
+              Topic #{displayTrendNumber}
             </span>
           </nav>
 
@@ -190,22 +247,24 @@ export const TrendDetailPage: React.FC = () => {
               variant="secondary"
               size="sm"
               leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
-              onClick={() => navigate('/trends')}
+              onClick={() => navigate(`${basePrefix}/trends`)}
             >
               Back to Trends
             </Button>
-            <Button
-              variant={isWatching ? 'primary' : 'secondary'}
-              size="sm"
-              leftIcon={isWatching ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Eye className="w-3.5 h-3.5 text-amber-500" />}
-              onClick={() => setIsWatching(!isWatching)}
-            >
-              {isWatching ? 'Tracking Signal' : 'Track Trend'}
-            </Button>
+            {isNtroAnalyst && (
+              <Button
+                variant={isWatching ? 'primary' : 'secondary'}
+                size="sm"
+                leftIcon={isWatching ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Eye className="w-3.5 h-3.5 text-amber-500" />}
+                onClick={() => setIsWatching(!isWatching)}
+              >
+                {isWatching ? 'Tracking' : 'Track Topic'}
+              </Button>
+            )}
           </div>
         </div>
 
-        {/* Executive Hero Title & 3 Crextio Executive KPIs */}
+        {/* Executive Hero Title & Key Metrics */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pt-1">
           {/* Title & Metadata Left */}
           <div className="space-y-3 max-w-3xl">
@@ -213,39 +272,36 @@ export const TrendDetailPage: React.FC = () => {
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="inline-flex items-center gap-2 font-mono text-[13px] font-bold text-white bg-[#181D24] dark:bg-[#222833] dark:border dark:border-[#333C4A] px-3.5 py-1 rounded-full shadow-xs">
                 <span className="w-2 h-2 rounded-full bg-amber-400" />
-                <span>TREND #{cleanTrendId}</span>
-              </span>
-
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50/90 dark:bg-indigo-950/50 px-3.5 py-1 rounded-full border border-indigo-200/80 dark:border-indigo-800/60 shadow-2xs">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-                <span>Discovered Cluster</span>
+                <span>Topic #{displayTrendNumber}</span>
               </span>
 
               <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/50 px-3.5 py-1 rounded-full border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>HDBSCAN Core</span>
+                <span>Active Discussion</span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-mono font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-[#1E232B] px-3 py-1 rounded-full border border-slate-200 dark:border-[#2C333E] shadow-2xs">
-                <TrendingUp className="w-3.5 h-3.5 text-amber-500" />
-                <span>{formatPercent(trend.percentage_of_dataset)} Share</span>
-              </span>
+              {dateWindowLabel && (
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] font-mono text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#1E232B] px-3 py-1 rounded-full border border-slate-200/80 dark:border-[#2C333E]">
+                  <Clock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{dateWindowLabel}</span>
+                </span>
+              )}
             </div>
 
             {/* Big Headline */}
-            <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight font-sans">
-              {trend.trend_name || `Trend #${cleanTrendId}`}
+            <h1 className="text-3xl sm:text-4xl lg:text-[38px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight font-sans">
+              {humanTrendTitle}
             </h1>
 
-            {/* Description Subtitle */}
+            {/* Non-redundant Description Subtitle */}
             <p className="text-[14px] sm:text-[15px] text-slate-500 dark:text-slate-400 font-normal leading-relaxed">
-              Algorithmic trend cluster #{cleanTrendId} discovered across {trend.message_count.toLocaleString()} messages via multilingual sentence embeddings and HDBSCAN density clustering.
+              Live public discussion topic tracked across monitored Telegram and open-source channels.
             </p>
           </div>
 
-          {/* Crextio 3 Big Executive KPIs on Right */}
+          {/* Key Metrics on Right */}
           <div className="flex items-center gap-7 sm:gap-9 shrink-0 pt-2 lg:pt-0">
-            {/* KPI 1: Message Count */}
+            {/* KPI 1: Posts */}
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-white/90 dark:bg-[#181C22]/90 border border-slate-200/80 dark:border-[#333C48] flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-2xs">
                 <Layers className="w-5 h-5" />
@@ -255,141 +311,119 @@ export const TrendDetailPage: React.FC = () => {
                   <AnimatedNumber value={trend.message_count} />
                 </div>
                 <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mt-1">
-                  Messages
+                  Total Posts
                 </div>
               </div>
             </div>
 
-            {/* KPI 2: Dominance Share */}
+            {/* KPI 2: Share of Activity */}
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-amber-100/80 dark:bg-amber-950/50 border border-amber-300/60 dark:border-amber-900/50 flex items-center justify-center text-amber-600 dark:text-amber-400 shadow-2xs">
                 <Zap className="w-5 h-5" />
               </div>
               <div>
                 <div className="text-3xl sm:text-[34px] font-light font-sans text-slate-900 dark:text-slate-100 tracking-tight leading-none">
-                  {formatPercent(trend.percentage_of_dataset)}
+                  {formatPercent(trend.percentage_of_dataset, 1, true)}
                 </div>
                 <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mt-1">
-                  Dominance
+                  Share of Volume
                 </div>
               </div>
             </div>
 
-            {/* KPI 3: Narratives */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-white/90 dark:bg-[#181C22]/90 border border-slate-200/80 dark:border-[#333C48] flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-2xs">
-                <GitBranch className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-3xl sm:text-[34px] font-light font-sans text-slate-900 dark:text-slate-100 tracking-tight leading-none">
-                  <AnimatedNumber value={associatedNarratives.length} />
+            {/* KPI 3: Stories (shown when authenticated/available) */}
+            {isNtroAnalyst && (
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-white/90 dark:bg-[#181C22]/90 border border-slate-200/80 dark:border-[#333C48] flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-2xs">
+                  <GitBranch className="w-5 h-5" />
                 </div>
-                <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mt-1">
-                  Narratives
+                <div>
+                  <div className="text-3xl sm:text-[34px] font-light font-sans text-slate-900 dark:text-slate-100 tracking-tight leading-none">
+                    <AnimatedNumber value={associatedNarratives.length} />
+                  </div>
+                  <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mt-1">
+                    {associatedNarratives.length === 1 ? 'Story' : 'Stories'}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </section>
 
       {/* =========================================================================
-          ZONE 2: CREXTIO SEGMENTED HORIZON CAPSULE RIBBON
-          Continuous segmented capsules reflecting dataset share and telemetry
+          ZONE 2: TOPIC CONTEXT & QUICK ACTION BAR
           ========================================================================= */}
-      <section className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-3.5 rounded-[26px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs text-[13px] font-sans">
-        {/* Left: Continuous Segmented Status Bar */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex items-center gap-2 bg-[#181D24] dark:bg-[#222832] text-white px-3.5 py-1.5 rounded-full text-[12px] font-bold font-mono shadow-xs">
-            <span>SHARE</span>
-            <span className="text-amber-400">{formatPercent(trend.percentage_of_dataset)}</span>
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400 dark:bg-amber-400 text-slate-950 font-bold text-[12px] shadow-xs">
-            <Layers className="w-3.5 h-3.5 text-slate-950" />
-            <span>{trend.message_count.toLocaleString()} Messages</span>
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 dark:bg-[#13171C] border border-slate-200/80 dark:border-[#2B323D] text-[12px] font-medium text-slate-700 dark:text-slate-300">
-            <GitBranch className="w-3.5 h-3.5 text-slate-400" />
-            <span>{associatedNarratives.length} Associated Narratives</span>
-          </div>
-        </div>
-
-        {/* Right: Active Date Span & Explorer Link */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {trend.temporal?.first_published_at && (
-            <div className="inline-flex items-center gap-1.5 text-[11.5px] font-mono text-slate-500 dark:text-slate-400 px-3.5 py-1.5 rounded-full bg-slate-50 dark:bg-[#13171C] border border-slate-200/60 dark:border-[#2B323D]">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
-              <span>
-                {new Date(trend.temporal.first_published_at).toLocaleDateString()} — {trend.temporal.last_published_at ? new Date(trend.temporal.last_published_at).toLocaleDateString() : 'Active'}
-              </span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => navigate(`/explorer?topic_id=${trend.topic_id}`)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-bold text-[#2F65F6] dark:text-[#5878C7] hover:underline transition-colors cursor-pointer"
-          >
-            <span>Corpus Explorer</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </section>
-
-      {/* =========================================================================
-          ZONE 3: HERO BENTO CARD - "What this Trend represents"
-          Crextio editorial warmth, subtle ambient golden aura, clean typography
-          ========================================================================= */}
-      <section className="p-7 sm:p-8 rounded-[30px] border border-[#E6DFC9] dark:border-[#2D333F] bg-gradient-to-br from-[#FFFDF9] via-white to-[#F8F5ED]/90 dark:from-[#1E2229] dark:to-[#171A21] backdrop-blur-md shadow-[0_6px_28px_rgba(245,158,11,0.03)] space-y-4 relative overflow-hidden transition-all">
-        {/* Ambient warm golden glow auras */}
-        <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full bg-amber-400/12 dark:bg-amber-400/5 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-20 -left-20 w-72 h-72 rounded-full bg-amber-500/8 dark:bg-amber-500/5 blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 flex items-center justify-between border-b border-slate-200/70 dark:border-[#272D37] pb-3.5">
-          <div className="flex items-center gap-2.5">
-            <span className="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-900 dark:text-amber-300 border border-amber-400/40">
-              DOMINANT DISCOURSE
+      {(filteredKeywords.length > 0 || isNtroAnalyst) && (
+        <section className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-3.5 rounded-[26px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs text-[13px] font-sans">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2">
+              Key Themes:
             </span>
-            <h2 className="text-[18px] sm:text-[20px] font-bold text-slate-900 dark:text-white tracking-tight">
-              What this Trend represents
-            </h2>
+            {filteredKeywords.slice(0, 4).map((kw, idx) => (
+              <span
+                key={idx}
+                className="px-3 py-1 rounded-full bg-slate-100 dark:bg-[#13171C] border border-slate-200/80 dark:border-[#2B323D] text-[12px] font-medium text-slate-700 dark:text-slate-300"
+              >
+                #{kw.keyword}
+              </span>
+            ))}
           </div>
 
-          <div className="flex items-center gap-1.5 text-[11.5px] font-mono text-slate-400">
-            <Compass className="w-3.5 h-3.5 text-amber-500" />
-            <span>Dense Cluster Centroid</span>
-          </div>
-        </div>
-
-        <p className="relative z-10 text-[15.5px] sm:text-[17px] text-slate-700 dark:text-slate-200 leading-relaxed font-sans font-normal">
-          {trend.trend_summary ||
-            `Semantic trend cluster #${cleanTrendId} (${trend.trend_name || 'Unlabeled'}) synthesized from ${trend.message_count.toLocaleString()} observed messages across representative c-TF-IDF term frequencies.`}
-        </p>
-
-        <div className="relative z-10 pt-2 border-t border-slate-200/50 dark:border-[#252B35] flex items-center justify-between text-[11.5px] text-slate-500 dark:text-slate-400">
-          <span>Synthesized via multilingual sentence embeddings and HDBSCAN density clustering</span>
-          <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">c-TF-IDF Centroid Verified</span>
-        </div>
-      </section>
+          {isNtroAnalyst && (
+            <button
+              type="button"
+              onClick={() => navigate(`${basePrefix}/explorer?topic_id=${trend.topic_id}`)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-bold text-[#2F65F6] dark:text-[#5878C7] hover:underline transition-colors cursor-pointer"
+            >
+              <span>Browse Source Posts</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </section>
+      )}
 
       {/* =========================================================================
-          ZONE 4: REPRESENTATIVE LEXICAL FEATURES (c-TF-IDF MATRIX)
+          ZONE 3: HERO BENTO CARD - Only shown when additional summary context exists
+          ========================================================================= */}
+      {summaryRemainder && cleanedSummary.length > humanTrendTitle.length + 12 && (
+        <section className="p-7 sm:p-8 rounded-[30px] border border-[#E6DFC9] dark:border-[#2D333F] bg-gradient-to-br from-[#FFFDF9] via-white to-[#F8F5ED]/90 dark:from-[#1E2229] dark:to-[#171A21] backdrop-blur-md shadow-[0_6px_28px_rgba(245,158,11,0.03)] space-y-4 relative overflow-hidden transition-all">
+          <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full bg-amber-400/12 dark:bg-amber-400/5 blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-20 -left-20 w-72 h-72 rounded-full bg-amber-500/8 dark:bg-amber-500/5 blur-3xl pointer-events-none" />
+
+          <div className="relative z-10 flex items-center justify-between border-b border-slate-200/70 dark:border-[#272D37] pb-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-900 dark:text-amber-300 border border-amber-400/40">
+                ADDITIONAL CONTEXT
+              </span>
+              <h2 className="text-[18px] sm:text-[20px] font-bold text-slate-900 dark:text-white tracking-tight">
+                What else people are discussing
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[11.5px] font-mono text-slate-400">
+              <Compass className="w-3.5 h-3.5 text-amber-500" />
+              <span>Summary</span>
+            </div>
+          </div>
+
+          <p className="relative z-10 text-[15.5px] sm:text-[17px] text-slate-700 dark:text-slate-200 leading-relaxed font-sans font-normal">
+            {summaryRemainder}
+          </p>
+        </section>
+      )}
+
+      {/* =========================================================================
+          ZONE 4: FREQUENTLY USED WORDS & TOPICS
           ========================================================================= */}
       <section className="p-6 sm:p-8 rounded-[30px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs space-y-6 transition-all">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#252B32] pb-4">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-md text-[10.5px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/40">
-                TF-IDF MATRIX
-              </span>
-              <h3 className="text-[17px] font-bold text-slate-900 dark:text-white tracking-tight">
-                Representative Lexical Features
-              </h3>
-            </div>
+            <h3 className="text-[17px] font-bold text-slate-900 dark:text-white tracking-tight">
+              Frequently Used Words
+            </h3>
             <p className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-              Top keywords identified by class-based TF-IDF across clustered messages
+              Most common terms appearing across posts in this topic
             </p>
           </div>
         </div>
@@ -397,23 +431,22 @@ export const TrendDetailPage: React.FC = () => {
         <div className="space-y-4">
           {/* Keyword Chips */}
           <div className="flex flex-wrap gap-2">
-            {trend.representative_keywords.map((kw, idx) => (
+            {filteredKeywords.map((kw, idx) => (
               <span
                 key={idx}
                 className="px-3.5 py-1.5 rounded-full bg-slate-100/90 dark:bg-[#13171C] text-[13px] font-semibold text-slate-900 dark:text-white border border-slate-200/80 dark:border-[#2B323D] flex items-center gap-1.5 shadow-2xs hover:border-amber-400/50 transition-colors"
               >
                 <span className="text-amber-500 font-bold">#</span>
                 <span>{kw.keyword}</span>
-                <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">({kw.score.toFixed(3)})</span>
               </span>
             ))}
           </div>
 
           <div className="pt-2">
             <div className="text-[12px] font-bold text-slate-900 dark:text-white mb-2 font-sans">
-              Class-Based Term Weighting (c-TF-IDF)
+              Relative Word Frequency
             </div>
-            <KeywordScoresBarChart keywords={trend.representative_keywords} />
+            <KeywordScoresBarChart keywords={filteredKeywords} />
           </div>
         </div>
       </section>
@@ -431,42 +464,45 @@ export const TrendDetailPage: React.FC = () => {
       {/* =========================================================================
           ZONE 7: ASSOCIATED NARRATIVES HIERARCHY TREE
           ========================================================================= */}
-      <section className="p-6 sm:p-8 rounded-[30px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs space-y-4 transition-all">
-        <div className="border-b border-slate-100 dark:border-[#252B32] pb-4 flex items-center justify-between">
-          <div>
-            <h3 className="text-[17px] font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-              <GitBranch className="w-5 h-5 text-rose-500" />
-              <span>Associated Narratives ({associatedNarratives.length})</span>
-            </h3>
-            <p className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-              Hierarchical narrative candidates synthesized from Trend #{cleanTrendId}
-            </p>
+      {(isNtroAnalyst || associatedNarratives.length > 0) && (
+        <section className="p-6 sm:p-8 rounded-[30px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs space-y-4 transition-all">
+          <div className="border-b border-slate-100 dark:border-[#252B32] pb-4 flex items-center justify-between">
+            <div>
+              <h3 className="text-[17px] font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+                <GitBranch className="w-5 h-5 text-rose-500" />
+                <span>Related Stories ({associatedNarratives.length})</span>
+              </h3>
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                Key storylines and angles emerging from Topic #{displayTrendNumber}
+              </p>
+            </div>
           </div>
-        </div>
 
-        {associatedNarratives.length > 0 ? (
-          <div className="relative pl-6 ml-3 border-l-2 border-slate-200 dark:border-[#2B323D] space-y-2.5 pt-2">
-            {associatedNarratives.map((n, idx) => (
-              <NarrativeTreeNode
-                key={n.narrative_id}
-                narrative={n}
-                parentTrendId={(trend as any).trend_id || trend.topic_id}
-                parentCleanTrendId={cleanTrendId}
-                isLast={idx === associatedNarratives.length - 1}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="py-6 text-center text-[13px] text-slate-500 dark:text-slate-400">
-            No narratives are currently associated with this Trend.
-          </div>
-        )}
-      </section>
+          {associatedNarratives.length > 0 ? (
+            <div className="relative pl-6 ml-3 border-l-2 border-slate-200 dark:border-[#2B323D] space-y-2.5 pt-2">
+              {associatedNarratives.map((n, idx) => (
+                <NarrativeTreeNode
+                  key={n.narrative_id}
+                  narrative={n}
+                  parentTrendId={(trend as any).trend_id || trend.topic_id}
+                  parentCleanTrendId={cleanTrendId}
+                  parentHeadline={humanTrendTitle}
+                  isLast={idx === associatedNarratives.length - 1}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="py-6 text-center text-[13px] text-slate-500 dark:text-slate-400">
+              No stories are currently linked to this topic.
+            </div>
+          )}
+        </section>
+      )}
 
       {/* =========================================================================
-          ZONE 8: EXTRACTED ENTITIES
+          ZONE 8: PEOPLE, PLACES & ORGANIZATIONS MENTIONED
           ========================================================================= */}
-      {trend.entities && trend.entities.length > 0 && (
+      {filteredEntities.length > 0 && (
         <section className="p-6 sm:p-8 rounded-[30px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md shadow-xs space-y-4 transition-all">
           <div className="border-b border-slate-100 dark:border-[#252B32] pb-4 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -475,24 +511,32 @@ export const TrendDetailPage: React.FC = () => {
               </div>
               <div>
                 <h3 className="text-[17px] font-bold text-slate-900 dark:text-white tracking-tight">
-                  Extracted Entities
+                  People, Places &amp; Sources Mentioned
                 </h3>
                 <p className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-                  Named entities and domain sources detected across this Trend ({trend.entities.length})
+                  Key names, locations, and channels appearing in this topic ({filteredEntities.length})
                 </p>
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2.5 pt-1">
-            {trend.entities.map((ent, idx) => (
-              <span
-                key={idx}
-                className="px-3.5 py-1.5 rounded-full bg-slate-50/90 dark:bg-[#13171C] text-slate-800 dark:text-slate-200 text-[12.5px] font-medium border border-slate-200/80 dark:border-[#2B323D] shadow-2xs hover:border-amber-400/50 transition-colors"
-              >
-                {ent.text} <span className="text-slate-400 dark:text-slate-500 text-[11px] font-mono">({ent.category})</span>
-              </span>
-            ))}
+            {filteredEntities.map((ent, idx) => {
+              const catLabel = ent.category
+                .replace(/^gazetteer_geo$/i, 'Location')
+                .replace(/^gazetteer_org$/i, 'Organization')
+                .replace(/^handle$/i, 'Channel')
+                .replace(/^hashtag$/i, 'Tag')
+                .replace(/^domain$/i, 'Website');
+              return (
+                <span
+                  key={idx}
+                  className="px-3.5 py-1.5 rounded-full bg-slate-50/90 dark:bg-[#13171C] text-slate-800 dark:text-slate-200 text-[12.5px] font-medium border border-slate-200/80 dark:border-[#2B323D] shadow-2xs hover:border-amber-400/50 transition-colors"
+                >
+                  {cleanProseNoise(ent.text)} <span className="text-slate-400 dark:text-slate-500 text-[11px] font-mono">({catLabel})</span>
+                </span>
+              );
+            })}
           </div>
         </section>
       )}

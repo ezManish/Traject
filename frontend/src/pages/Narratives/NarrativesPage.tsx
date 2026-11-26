@@ -121,8 +121,8 @@ export const NarrativesPage: React.FC = () => {
     <div className="space-y-6 font-sans pb-10">
       {/* 1. Page Header */}
       <PageHeader
-        title="Narrative Candidates"
-        description="Monitor narrative clusters, 4G priority signal scores, and potential coordination indicators across the information space."
+        title="Key Stories & Narratives"
+        description="Major storylines circulating across monitored channels, ranked by spread, reach, and activity."
         actions={
           <Button
             variant="secondary"
@@ -161,7 +161,7 @@ export const NarrativesPage: React.FC = () => {
           totalPages={totalPages}
           totalItems={totalCount}
           pageSize={filters.page_size || 10}
-          itemLabel="narratives"
+          itemLabel="stories"
           onPageChange={(newPage) => setFilters({ ...filters, page: newPage })}
         />
       )}

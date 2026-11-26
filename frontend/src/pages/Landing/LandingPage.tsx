@@ -1,150 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, BarChart3, Lightbulb, ArrowRight, ShieldCheck } from 'lucide-react';
 import { LandingGlobe, IntroPhase } from './LandingGlobe';
 
-// Deterministic realistic stars for aesthetic deep space background
-const STARS = Array.from({ length: 75 }, (_, i) => {
-  const seed = (i * 9301 + 49297) % 233280;
-  const x = ((seed / 233280) * 100).toFixed(2);
-  const seed2 = (seed * 9301 + 49297) % 233280;
-  const y = ((seed2 / 233280) * 100).toFixed(2);
-  const size = i % 12 === 0 ? 2.4 : i % 4 === 0 ? 1.6 : 1.0;
-  const opacity = (0.35 + (i % 6) * 0.11).toFixed(2);
-  const duration = (2.2 + (i % 5) * 0.7).toFixed(1);
-  const delay = ((i % 7) * 0.4).toFixed(1);
-  const color = i % 7 === 0 ? '#FEF08A' : i % 9 === 0 ? '#BAE6FD' : '#FFFFFF';
-  return { x, y, size, opacity, duration, delay, color };
-});
-
 export const LandingPage: React.FC = () => {
-  const [introPhase, setIntroPhase] = useState<IntroPhase>(() => {
-    if (typeof window !== 'undefined' && sessionStorage.getItem('traject_intro_seen') === 'true') {
-      return 'settled';
-    }
-    return 'space_spin';
-  });
+  const [introPhase] = useState<IntroPhase>('settled');
   const heroSlotRef = useRef<HTMLDivElement>(null);
-  const [centerOffset, setCenterOffset] = useState<{ x: number; y: number }>(() => {
-    if (typeof window !== 'undefined') {
-      return {
-        x: -(window.innerWidth * 0.22),
-        y: 0,
-      };
-    }
-    return { x: 0, y: 0 };
-  });
+  const centerOffset = { x: 0, y: 0 };
 
-  const isDocked = introPhase === 'transitioning' || introPhase === 'settled';
-  const isTransitioning = introPhase === 'transitioning';
-  const isSettled = introPhase === 'settled';
-
-  // Calculate pixel delta between viewport center and the designated hero globe slot
-  React.useLayoutEffect(() => {
-    const updateOffset = () => {
-      if (!heroSlotRef.current) return;
-      const rect = heroSlotRef.current.getBoundingClientRect();
-      const targetCenterX = rect.left + rect.width / 2;
-      const targetCenterY = rect.top + rect.height / 2;
-      const screenCenterX = window.innerWidth / 2;
-      const screenCenterY = window.innerHeight / 2;
-      setCenterOffset({
-        x: screenCenterX - targetCenterX,
-        y: screenCenterY - targetCenterY,
-      });
-    };
-
-    updateOffset();
-    window.addEventListener('resize', updateOffset);
-    return () => {
-      window.removeEventListener('resize', updateOffset);
-    };
-  }, []);
-
-  // Cinematic Intro Sequence Timers (Only on first session visit)
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      if (sessionStorage.getItem('traject_intro_seen') === 'true') {
-        return;
-      }
-      sessionStorage.setItem('traject_intro_seen', 'true');
-    }
-
-    // As soon as all points are plotted (~1050ms), transition immediately begins
-    // while the globe continues in its spinning and decelerating position
-    const t1 = setTimeout(() => {
-      setIntroPhase('transitioning');
-    }, 1100);
-
-    // Fully settled landing page
-    const t2 = setTimeout(() => {
-      setIntroPhase('settled');
-    }, 2500);
-
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, []);
-
-  const handleSkip = () => {
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('traject_intro_seen', 'true');
-    }
-    setIntroPhase('settled');
-  };
+  // Intro settled immediately for public visitors
+  const isDocked = true;
+  const isTransitioning = false;
+  const isSettled = true;
 
   return (
     <div className="relative w-full min-h-screen bg-[#FAF8F3] text-[#475569] overflow-hidden font-sans select-none">
-      
-      {/* =========================================================================
-          REALISTIC AESTHETIC DEEP SPACE COSMOS (FULLSCREEN INTRO LAYER)
-          ========================================================================= */}
-      <div
-        className={`fixed inset-0 w-full h-full z-10 transition-opacity duration-1000 ease-out select-none overflow-hidden ${
-          isDocked ? 'opacity-0 pointer-events-none' : 'opacity-100'
-        }`}
-        style={{
-          background: 'radial-gradient(ellipse at 50% 50%, #0c1527 0%, #060913 55%, #020307 100%)',
-        }}
-      >
-        {/* Realistic Multi-Layered Stars */}
-        {STARS.map((star, i) => (
-          <div
-            key={i}
-            className="absolute rounded-full pointer-events-none animate-pulse"
-            style={{
-              left: `${star.x}%`,
-              top: `${star.y}%`,
-              width: `${star.size}px`,
-              height: `${star.size}px`,
-              backgroundColor: star.color,
-              boxShadow: star.size > 1.8 ? `0 0 ${star.size * 3}px ${star.color}` : 'none',
-              opacity: Number(star.opacity),
-              animationDuration: `${star.duration}s`,
-              animationDelay: `${star.delay}s`,
-            }}
-          />
-        ))}
-
-        {/* Deep Space Cosmic Nebula Dust Glows */}
-        <div className="absolute top-[18%] left-[12%] w-[650px] h-[650px] rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.08)_0%,transparent_70%)] blur-[90px] pointer-events-none" />
-        <div className="absolute bottom-[20%] right-[10%] w-[750px] h-[750px] rounded-full bg-[radial-gradient(circle,rgba(217,119,6,0.07)_0%,transparent_70%)] blur-[100px] pointer-events-none" />
-        <div className="absolute top-[42%] right-[28%] w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,rgba(168,85,247,0.06)_0%,transparent_70%)] blur-[90px] pointer-events-none" />
-
-        {/* Subtle Celestial Vignette */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_40%,rgba(0,0,0,0.75)_100%)] pointer-events-none" />
-
-        {/* Skip Intro Control */}
-        {!isDocked && (
-          <button
-            onClick={handleSkip}
-            className="absolute top-6 right-8 z-50 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white/80 hover:text-white text-[12.5px] font-medium tracking-wide backdrop-blur-md transition-all shadow-lg select-none cursor-pointer"
-          >
-            Skip Intro →
-          </button>
-        )}
-      </div>
 
       {/* =========================================================================
           AMBIENT RADIANCE & SILKY DUNES (WARM AMBER & GOLD PALETTE - ZERO BLUE)
@@ -262,20 +132,20 @@ export const LandingPage: React.FC = () => {
               Trends
             </Link>
             <Link to="/emerging-trends" className="text-[14.5px] font-medium text-slate-700 hover:text-[#D97706] transition-colors">
-              Emerging Forecasts
+              Emerging Trends
             </Link>
             <Link to="/login" className="text-[14.5px] font-medium text-slate-700 hover:text-[#D97706] transition-colors">
-              NTRO Portal
+              Analyst Console
             </Link>
           </nav>
 
           {/* Action CTA */}
           <div className="flex items-center">
             <Link
-              to="/trends"
+              to="/login"
               className="font-brand text-[14px] font-medium text-white bg-[#181D24] hover:bg-[#111727] px-6 py-2.5 rounded-full shadow-[0_4px_14px_rgba(24,29,36,0.22)] hover:shadow-[0_6px_18px_rgba(24,29,36,0.3)] hover:-translate-y-0.5 transition-all"
             >
-              Explore Trends
+              Sign In
             </Link>
           </div>
 
@@ -309,7 +179,7 @@ export const LandingPage: React.FC = () => {
                 isDocked ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10 pointer-events-none'
               }`}
             >
-              Real-time social media intelligence for a more informed tomorrow.
+              Track what public Telegram and OSINT channels are discussing right now — and see which stories are rapidly gaining momentum.
             </p>
 
             {/* Feature Micro-Pills with Subtle Hover Feedback */}
@@ -367,7 +237,7 @@ export const LandingPage: React.FC = () => {
                 to="/emerging-trends"
                 className="font-brand text-[15px] font-medium text-[#111727] bg-white/85 hover:bg-white active:scale-[0.985] active:translate-y-0 border border-[rgba(226,221,208,0.85)] px-7 py-3.5 rounded-full shadow-[0_4px_14px_rgba(112,128,176,0.06)] hover:-translate-y-0.5 transition-all"
               >
-                Emerging Forecasts
+                Emerging Trends
               </Link>
             </div>
 

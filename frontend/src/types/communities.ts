@@ -18,6 +18,7 @@ export interface CommunityMemberSource {
 export interface CommunityNarrativeSnippet {
   narrative_id: string;
   narrative_name?: string;
+  narrative_summary?: string | null;
   headline_claim: string;
   promoted_from_topic_id?: string;
   priority_signal_score: number;

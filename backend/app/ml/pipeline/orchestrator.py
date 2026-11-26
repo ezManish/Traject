@@ -194,6 +194,7 @@ def run_ml_pipeline(
         sentiment_adapter=cached_sentiment,
         scoring_weights=cfg.scoring_weights,
         dataset_source=cfg.dataset_source,
+        topic_result=topic_result,
     )
     narrative_latency = time.perf_counter() - t_narrative_start
 

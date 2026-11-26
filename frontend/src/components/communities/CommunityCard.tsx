@@ -1,16 +1,17 @@
 import React, { useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
 import { Users, ArrowRight } from 'lucide-react';
 import type { CommunityCluster } from '../../types/communities';
 import { listItemEnter } from '../../utils/motion';
-import { getNarrativeDisplayName } from '../../utils/narrativeIdentity';
+import { getNarrativeDisplayName, formatHumanHeadline, resolveAppRoute } from '../../utils/narrativeIdentity';
 
 export interface CommunityCardProps {
   community: CommunityCluster;
 }
 
 export const CommunityCard: React.FC<CommunityCardProps> = ({ community }) => {
+  const location = useLocation();
   const cardRef = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0.5);
   const y = useMotionValue(0.5);
@@ -45,7 +46,7 @@ export const CommunityCard: React.FC<CommunityCardProps> = ({ community }) => {
       className="group rounded-[30px] bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md border border-slate-200/80 dark:border-[#2B323D] p-6 sm:p-7 shadow-xs hover:border-amber-400/80 dark:hover:border-amber-500/50 hover:shadow-md transition-all duration-300 flex flex-col justify-between font-sans will-change-transform"
     >
       <div>
-        {/* Top Header Row: Domain Badge & Source Count */}
+        {/* Top Header Row: Accent Indicator & Source Count */}
         <div className="flex items-center justify-between gap-2 mb-3.5">
           <span
             className="px-3 py-1 rounded-full text-[11px] font-mono font-bold tracking-wide flex items-center gap-1.5 shadow-2xs"
@@ -58,12 +59,12 @@ export const CommunityCard: React.FC<CommunityCardProps> = ({ community }) => {
               className="w-1.5 h-1.5 rounded-full"
               style={{ backgroundColor: community.accent_color }}
             />
-            {community.domain_display}
+            Channel Group
           </span>
 
           <div className="flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] text-[#8591A5] dark:text-slate-400">
             <Users className="w-3 h-3" />
-            <span>{community.source_count} sources</span>
+            <span>{community.source_count} channels</span>
           </div>
         </div>
 
@@ -127,12 +128,17 @@ export const CommunityCard: React.FC<CommunityCardProps> = ({ community }) => {
               Top Narrative Focus
             </span>
             {community.top_narratives.slice(0, 2).map((narrative) => {
-              const displayName = getNarrativeDisplayName(narrative);
+              const displayName = formatHumanHeadline(
+                narrative.narrative_name,
+                narrative.narrative_summary || narrative.headline_claim || getNarrativeDisplayName(narrative),
+                undefined,
+                { kind: 'narrative' }
+              );
 
               return (
                 <Link
                   key={narrative.narrative_id}
-                  to={`/narratives/${encodeURIComponent(narrative.narrative_id)}`}
+                  to={resolveAppRoute(`/narratives/${encodeURIComponent(narrative.narrative_id)}`, location.pathname)}
                   className="block p-3 rounded-[16px] bg-[#FAFBFD] dark:bg-[#12161C] border border-slate-200/70 dark:border-[#282F3A] hover:border-amber-400/60 dark:hover:border-amber-500/40 hover:bg-white dark:hover:bg-[#181C22] text-[12px] space-y-1 transition-all group/narrative cursor-pointer"
                 >
                   <div className="flex items-center justify-between">
@@ -155,7 +161,7 @@ export const CommunityCard: React.FC<CommunityCardProps> = ({ community }) => {
 
       {/* Footer Navigation Button */}
       <Link
-        to={`/communities/${encodeURIComponent(community.id)}`}
+        to={resolveAppRoute(`/communities/${encodeURIComponent(community.id)}`, location.pathname)}
         className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-full border border-slate-200/80 dark:border-[#2B323D] bg-[#FAFBFD] dark:bg-[#151921] text-[12px] font-semibold text-[#111727] dark:text-slate-200 hover:border-amber-400/80 dark:hover:border-amber-500/50 hover:bg-white dark:hover:bg-[#181C22] transition-all group/btn shadow-xs"
       >
         <span>Inspect Community Network</span>

@@ -76,14 +76,17 @@ export const TopNavigation: React.FC = () => {
   }, [location.pathname]);
 
   useEffect(() => {
-    updateIndicator();
+    const raf = requestAnimationFrame(() => updateIndicator());
     const handleResize = () => updateIndicator();
     window.addEventListener('resize', handleResize);
     if (document.fonts) {
       document.fonts.ready.then(handleResize);
     }
-    return () => window.removeEventListener('resize', handleResize);
-  }, [updateIndicator]);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [updateIndicator, openAlertsCount]);
 
   useEffect(() => {
     const mainEl = document.getElementById('main-content');
@@ -168,8 +171,8 @@ export const TopNavigation: React.FC = () => {
 
           {PRIMARY_NAV_ITEMS.map((item) => {
             const isActive =
-              item.path === '/overview'
-                ? location.pathname === '/' || location.pathname === '/overview'
+              item.path === '/console/overview'
+                ? location.pathname === '/console' || location.pathname === '/console/overview' || location.pathname === '/' || location.pathname === '/overview'
                 : location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
 
             return (
@@ -186,7 +189,7 @@ export const TopNavigation: React.FC = () => {
                   updateIndicator(item.path);
                   scrollToTop(true);
                 }}
-                className={`relative px-2.5 2xl:px-3.5 py-1.5 rounded-full text-[12px] 2xl:text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-slate-400 whitespace-nowrap flex items-center gap-1 select-none transition-colors duration-200 z-10 ${
+                className={`relative px-2.5 2xl:px-3.5 py-1.5 rounded-full text-[12px] 2xl:text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-slate-400 whitespace-nowrap flex items-center gap-1.5 shrink-0 select-none transition-colors duration-200 z-10 ${
                   isActive
                     ? 'text-white'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -197,7 +200,7 @@ export const TopNavigation: React.FC = () => {
                 {/* Subtle badge for alerts if count exists */}
                 {item.showBadge && openAlertsCount > 0 && (
                   <span
-                    className={`text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded-full leading-tight transition-colors duration-200 ${
+                    className={`shrink-0 text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded-full leading-tight transition-colors duration-200 ${
                       isActive
                         ? 'bg-white/20 text-white'
                         : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'

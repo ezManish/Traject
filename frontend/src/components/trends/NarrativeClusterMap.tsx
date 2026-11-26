@@ -81,8 +81,13 @@ export const NarrativeClusterMap: React.FC<NarrativeClusterMapProps> = ({
         .filter((k) => k.keyword.length > 0);
     }
 
-    // Sort descending by score
-    const sortedKeywords = [...rawKeywords].sort((a, b) => b.score - a.score).slice(0, 5);
+    // Sort descending by score, filtering non-descriptive/filler keywords
+    const ORBIT_NOISE = new Set(['breaking', 'actively', 'least', 'sells', 'sco', 'analyzing', 'insert', 'position', 'aims', 'attributes', 'pierluigi']);
+    const cleanedKeywords = rawKeywords.filter(
+      (k) => k.keyword.trim().length > 2 && !ORBIT_NOISE.has(k.keyword.trim().toLowerCase())
+    );
+    const sourceKeywords = cleanedKeywords.length >= 3 ? cleanedKeywords : rawKeywords;
+    const sortedKeywords = [...sourceKeywords].sort((a, b) => b.score - a.score).slice(0, 5);
 
     const nodes: Array<NodeLayout & { keyword: string; formattedScore: string; index: number }> = sortedKeywords.map(
       (item, idx) => {

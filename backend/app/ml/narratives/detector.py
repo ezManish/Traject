@@ -44,7 +44,7 @@ from app.ml.narratives.viewpoints import (
 from app.ml.narratives.identity import derive_narrative_identity
 from app.ml.sentiment.inference import SentimentModelAdapter
 from app.ml.topics.discovery import discover_topics
-from app.ml.topics.models import ClusteringConfig
+from app.ml.topics.models import ClusteringConfig, TopicDiscoveryResult
 from app.schemas import CanonicalMessage
 
 logger = logging.getLogger("traject.ml.narratives.detector")
@@ -58,12 +58,13 @@ def promote_narratives(
     dataset_source: str = "unknown",
     enrichment_time_seconds: float = 0.0,
     total_pipeline_time_seconds: float | None = None,
+    topic_result: TopicDiscoveryResult | None = None,
 ) -> NarrativeAssessmentReport:
     """Promote enriched topic clusters into prioritized, explainable Narrative Candidates.
     
     P0 Scope & Guarantees:
-    1. Executes 1 initial NarrativeCandidate promotion per EnrichedTopicCandidate.
-    2. Runs batched sentiment inference over ALL text-bearing messages using a shared adapter.
+    1. Discovers 1..N viewpoint/community NarrativeCandidates per EnrichedTopicCandidate.
+    2. Runs batched sentiment inference over text-bearing messages using a shared adapter.
     3. Evaluates four bounded sub-scores: Spread, Coordination, Observed Reach, Friction.
     4. Computes explainable Priority/Narrative Signal Score strictly in [0.0, 1.0].
     5. Flags potential coordination/anomaly signals without claiming inauthenticity.
@@ -71,35 +72,34 @@ def promote_narratives(
     """
     t_start = time.perf_counter()
 
-    # Index messages by canonical_id
+    # Index messages by canonical_id and build topic_id -> sample_message_ids index when available
     msg_map = {m.canonical_id: m for m in messages}
+    topic_sample_map: dict[str, list[str]] = {}
+    if topic_result is not None:
+        for t_rec in topic_result.topic_records:
+            mids = list(t_rec.sample_message_ids or []) + list(getattr(t_rec, "representative_message_ids", []) or [])
+            topic_sample_map[t_rec.topic_id] = list(dict.fromkeys(mids))
+
     candidates: list[NarrativeCandidate] = []
     total_sentiment_time = 0.0
 
     for idx, enriched_topic in enumerate(enrichment_result.enriched_topics):
-        # Resolve constituent messages
-        cluster_msgs = [
-            msg_map[mid] for mid in enriched_topic.representative_keywords
-            if mid in msg_map
+        # Resolve exact constituent messages belonging to this topic cluster
+        sample_ids = topic_sample_map.get(enriched_topic.topic_id, [])
+        topic_matched_msgs: list[CanonicalMessage] = [
+            msg_map[mid] for mid in sample_ids if mid in msg_map
         ]
-        # If representative IDs were keywords, match by cluster messages from original set
-        # Using sample entities/author matching fallback
-        if not cluster_msgs:
-            # Match cluster messages by topic membership if possible or author overlap
-            cluster_msgs = [m for m in messages if m.canonical_id in msg_map]
 
-        # Filter messages specific to this topic cluster
-        # In 4F, candidate does not store all IDs, so we resolve messages matching origin/authors/entities
-        topic_matched_msgs: list[CanonicalMessage] = []
         topic_entities = {e.text.lower() for e in enriched_topic.entities}
 
-        for m in messages:
-            # Check text overlap with representative keywords or entities
-            text_lower = m.text_content.lower()
-            has_kw = any(kw.lower() in text_lower for kw in enriched_topic.representative_keywords[:3])
-            has_ent = any(ent in text_lower for ent in topic_entities)
-            if has_kw or has_ent or m.author_id in enriched_topic.propagation.unique_origin_channels:
-                topic_matched_msgs.append(m)
+        if not topic_matched_msgs:
+            # Fallback matching when exact sample IDs are not passed (e.g. unit fixtures)
+            for m in messages:
+                text_lower = m.text_content.lower()
+                has_kw = any(kw.lower() in text_lower for kw in enriched_topic.representative_keywords[:3])
+                has_ent = any(ent in text_lower for ent in topic_entities)
+                if has_kw or has_ent or m.author_id in enriched_topic.propagation.unique_origin_channels:
+                    topic_matched_msgs.append(m)
 
         if not topic_matched_msgs:
             topic_matched_msgs = list(messages[:enriched_topic.message_count])
@@ -176,10 +176,16 @@ def promote_narratives(
             ]
             audit_rationale.extend(signal_notes)
 
-            # Format entities and channels
+            # Format branch-specific entities, channels, and observed window
             top_entities = [f"{e.category.value}:{e.text}" for e in enriched_topic.entities[:8]]
-            broadcasters = sorted(list(set(enriched_topic.propagation.unique_amplifying_channels)))
-            origins = sorted(list(set(enriched_topic.propagation.unique_origin_channels)))
+            branch_authors = sorted({str(m.author_id) for m in branch_msgs if getattr(m, "author_id", None)})
+            branch_origins = sorted({str(m.origin_source_id).split(":")[1] for m in branch_msgs if getattr(m, "origin_source_id", None) and ":" in str(m.origin_source_id)})
+            broadcasters = branch_authors if len(viewpoints) > 1 and branch_authors else sorted(list(set(enriched_topic.propagation.unique_amplifying_channels)))
+            origins = branch_origins if len(viewpoints) > 1 and branch_origins else sorted(list(set(enriched_topic.propagation.unique_origin_channels)))
+
+            branch_dates = [m.published_at for m in branch_msgs if getattr(m, "published_at", None)]
+            first_obs = min(branch_dates) if branch_dates else enriched_topic.temporal.first_published_at
+            last_obs = max(branch_dates) if branch_dates else enriched_topic.temporal.last_published_at
 
             cand = NarrativeCandidate(
                 narrative_id=narrative_id,
@@ -195,8 +201,8 @@ def promote_narratives(
                 broadcasting_channels=broadcasters,
                 origin_channels=origins,
                 representative_message_excerpts=excerpts,
-                first_observed_at=enriched_topic.temporal.first_published_at,
-                last_observed_at=enriched_topic.temporal.last_published_at,
+                first_observed_at=first_obs,
+                last_observed_at=last_obs,
                 audit_rationale=audit_rationale,
                 viewpoint_stance=viewpoint.stance,
                 narrative_rank=viewpoint.rank,
@@ -205,8 +211,14 @@ def promote_narratives(
                 sibling_narrative_ids=[],
             )
 
-            # Synthesize authentic narrative identity
-            name, summary = derive_narrative_identity(cand, enriched_topic, messages=branch_msgs)
+            # Synthesize authentic narrative identity tailored to this branch's messages
+            branch_context_topic = enriched_topic
+            name, summary = derive_narrative_identity(
+                cand,
+                branch_context_topic,
+                messages=branch_msgs,
+                perspective_label=getattr(viewpoint, "perspective_label", None),
+            )
             cand.narrative_name = name
             cand.narrative_summary = summary
 

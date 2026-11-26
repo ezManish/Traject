@@ -147,25 +147,16 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
 
   // Dynamic polarity description derived from evaluated ratios
   const polarityDescription = useMemo(() => {
-    const posPart =
-      posRatio > 0
-        ? `${posRatio.toFixed(1)}% positive sentiment detected.`
-        : 'Zero positive sentiment detected.';
-    const negPart =
-      negRatio > 0
-        ? `${negRatio.toFixed(1)}% negative.`
-        : 'Zero negative sentiment.';
-    return `Score on [-1.00 to +1.00] scale. ${posPart} ${negPart}`;
+    return `Balance score from -1.0 (negative) to +1.0 (positive). ${posRatio.toFixed(1)}% positive, ${negRatio.toFixed(1)}% negative.`;
   }, [posRatio, negRatio]);
 
-  // Dynamic coverage description derived from model and counts
+  // Dynamic coverage description derived from post counts
   const coverageDescription = useMemo(() => {
-    const model = summary?.sentiment_model_id || 'CardiffNLP RoBERTa';
     const unassigned = summary?.unassigned_messages || 0;
     if (unassigned > 0) {
-      return `${model} evaluated ${totalEvaluated} messages with ${unassigned} unassigned or non-text messages.`;
+      return `Evaluated tone across ${totalEvaluated} posts (${unassigned} without text).`;
     }
-    return `${model} evaluated across all ${totalEvaluated} cluster messages with zero unassigned.`;
+    return `Evaluated overall tone across all ${totalEvaluated} posts in this topic.`;
   }, [summary, totalEvaluated]);
 
   // Dynamic Analytical Takeaway synthesizing real telemetry
@@ -209,12 +200,12 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
     return `Cluster discourse exhibits ${consensusMetric.label.toLowerCase()} (${dominantVal.toFixed(1)}% ${dominantLabel}).${eventText}`;
   }, [totalEvaluated, neuRatio, posRatio, negRatio, activeSeries, volatilityMetric.rating, consensusMetric.label]);
 
-  // Polarity status helper
+  // Polarity status helper (plain language for public & analyst readability)
   const getPolarityStatus = (score: number) => {
-    if (score > 0.3) return { label: 'Bullish / Positive', color: 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-900/40' };
-    if (score > 0.05) return { label: 'Slightly Positive', color: 'text-emerald-600 bg-emerald-50/60 border-emerald-200/60 dark:text-emerald-400 dark:bg-emerald-950/30 dark:border-emerald-900/30' };
-    if (score < -0.3) return { label: 'Bearish / Negative', color: 'text-rose-700 bg-rose-50 border-rose-200 dark:text-rose-400 dark:bg-rose-950/40 dark:border-rose-900/40' };
-    if (score < -0.05) return { label: 'Slightly Negative', color: 'text-rose-600 bg-rose-50/60 border-rose-200/60 dark:text-rose-400 dark:bg-rose-950/30 dark:border-rose-900/30' };
+    if (score > 0.3) return { label: 'Strongly Positive', color: 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-900/40' };
+    if (score > 0.05) return { label: 'Mostly Positive', color: 'text-emerald-600 bg-emerald-50/60 border-emerald-200/60 dark:text-emerald-400 dark:bg-emerald-950/30 dark:border-emerald-900/30' };
+    if (score < -0.3) return { label: 'Strongly Negative', color: 'text-rose-700 bg-rose-50 border-rose-200 dark:text-rose-400 dark:bg-rose-950/40 dark:border-rose-900/40' };
+    if (score < -0.05) return { label: 'Mostly Negative', color: 'text-rose-600 bg-rose-50/60 border-rose-200/60 dark:text-rose-400 dark:bg-rose-950/30 dark:border-rose-900/30' };
     return { label: 'Neutral / Balanced', color: 'text-slate-600 bg-slate-100 border-slate-200 dark:text-slate-300 dark:bg-slate-800 dark:border-slate-700' };
   };
 
@@ -265,14 +256,14 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-md text-[10.5px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/40">
-              SENTIMENT ANALYSIS
+              TONE &amp; SENTIMENT
             </span>
             <h3 className="text-[17px] font-bold text-slate-900 dark:text-white tracking-tight">
-              Trend Sentiment & Discourse Telemetry
+              Public Sentiment Overview
             </h3>
           </div>
           <p className="text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-            Multi-track RoBERTa classification, discourse consensus, and volatility telemetry
+            Breakdown of overall tone, agreement level, and sentiment shifts across posts
           </p>
         </div>
 
@@ -364,12 +355,12 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
                 Volatility
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800/40">
-                {volatilityMetric.rating} Drift
+                {volatilityMetric.rating} Shift
               </span>
             </div>
             <div>
               <div className="text-[24px] font-black font-mono text-slate-900 dark:text-white tracking-tight">
-                {volatilityMetric.stdDev.toFixed(2)} <span className="text-[12px] font-normal text-slate-400 font-sans">σ</span>
+                {volatilityMetric.stdDev.toFixed(2)} <span className="text-[12px] font-normal text-slate-400 font-sans">spread</span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                 {volatilityDescription}
@@ -382,7 +373,7 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5 text-purple-500" />
-                Mean Polarity
+                Overall Lean
               </span>
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${polarityStatus.color}`}>
                 {polarityStatus.label}
@@ -390,7 +381,7 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
             </div>
             <div>
               <div className="text-[24px] font-black font-mono text-slate-900 dark:text-white tracking-tight">
-                {netScore > 0 ? '+' : ''}{netScore.toFixed(3)}
+                {netScore > 0 ? '+' : ''}{netScore.toFixed(2)}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                 {polarityDescription}
@@ -398,7 +389,7 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
             </div>
           </div>
 
-          {/* Container 4: Inference Coverage */}
+          {/* Container 4: Posts Analyzed */}
           <div className="p-4 rounded-[22px] bg-slate-50/80 dark:bg-[#13171C] border border-slate-200/80 dark:border-[#2B323D] shadow-2xs space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -406,12 +397,12 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
                 Coverage
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/40">
-                100% Inferred
+                Analyzed
               </span>
             </div>
             <div>
               <div className="text-[24px] font-black font-mono text-slate-900 dark:text-white tracking-tight">
-                {totalEvaluated} <span className="text-[13px] font-normal text-slate-400 font-sans">msgs</span>
+                {totalEvaluated} <span className="text-[13px] font-normal text-slate-400 font-sans">posts</span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                 {coverageDescription}
@@ -426,17 +417,17 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px]">
           <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
             <Scale className="w-3.5 h-3.5 text-amber-500" />
-            <span>Categorical Distribution Spectrum</span>
+            <span>Overall Tone Mix</span>
           </span>
           <div className="flex items-center gap-4 text-[11.5px] font-mono">
             <span className="text-blue-600 dark:text-blue-400 font-bold">
-              Neutral: {neuRatio.toFixed(1)}% ({Math.round((neuRatio / 100) * totalEvaluated)} msgs)
+              Neutral: {Math.round((neuRatio / 100) * totalEvaluated)} posts
             </span>
             <span className="text-rose-600 dark:text-rose-400 font-bold">
-              Negative: {negRatio.toFixed(1)}% ({Math.round((negRatio / 100) * totalEvaluated)} msgs)
+              Negative: {Math.round((negRatio / 100) * totalEvaluated)} posts
             </span>
             <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-              Positive: {posRatio.toFixed(1)}% ({Math.round((posRatio / 100) * totalEvaluated)} msgs)
+              Positive: {Math.round((posRatio / 100) * totalEvaluated)} posts
             </span>
           </div>
         </div>
@@ -470,7 +461,7 @@ export const TrendSentimentChart: React.FC<TrendSentimentChartProps> = ({
         <div className="flex items-start gap-2.5 p-3.5 rounded-[18px] bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 text-[12px] text-amber-900 dark:text-amber-200">
           <Zap className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
           <p className="leading-relaxed">
-            <span className="font-bold">Analytic Takeaway:</span> {analyticTakeaway}
+            <span className="font-bold">Key Takeaway:</span> {analyticTakeaway}
           </p>
         </div>
       </div>

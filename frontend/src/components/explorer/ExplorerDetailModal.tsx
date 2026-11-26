@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { resolveAppRoute } from '../../utils/narrativeIdentity';
 import { MessageSummaryResponse, MessageDetailData } from '../../types/api';
 import { telemetryApi } from '../../services/telemetryApi';
 import { Modal } from '../ui/Modal';
@@ -19,6 +20,7 @@ export const ExplorerDetailModal: React.FC<ExplorerDetailModalProps> = ({
   onClose,
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [detail, setDetail] = useState<MessageDetailData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -63,7 +65,7 @@ export const ExplorerDetailModal: React.FC<ExplorerDetailModalProps> = ({
                 rightIcon={<ArrowUpRight className="w-3.5 h-3.5 text-[#8591A5] group-hover:text-amber-500" />}
                 onClick={() => {
                   onClose();
-                  navigate(`/trends/${detail.assigned_topic_id}`);
+                  navigate(resolveAppRoute(`/trends/${detail.assigned_topic_id}`, location.pathname));
                 }}
               >
                 Go to Trend #{detail.assigned_topic_id.replace(/^topic_|^trend_/, '')}

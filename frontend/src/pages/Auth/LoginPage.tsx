@@ -114,13 +114,13 @@ export const LoginPage: React.FC = () => {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/40 text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-300 mb-1">
             <Lock className="w-3 h-3" />
-            <span>Supabase Authentication</span>
+            <span>Secure Sign In</span>
           </div>
           <h1 className="text-[22px] font-brand font-bold text-slate-900 dark:text-white tracking-tight">
             Sign In to TRAJECT
           </h1>
           <p className="text-[13px] text-slate-500 dark:text-slate-400">
-            Authenticate using your registered email and password credentials.
+            Sign in with your authorized analyst account to access the investigation console.
           </p>
         </div>
 
@@ -222,7 +222,7 @@ export const LoginPage: React.FC = () => {
 
           <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
             <Shield className="w-3 h-3" />
-            <span>Milestone 9A: Authentication foundation only. Role authorization deferred to 9B.</span>
+            <span>Authorized Analyst Access Only</span>
           </div>
         </div>
       </div>

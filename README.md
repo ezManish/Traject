@@ -1,666 +1,374 @@
 # TRAJECT
 
-> **Production Social Media Analytics & Narrative Intelligence Platform**  
-> Developed for **Smart India Hackathon (SIH) 2026** — **Problem Statement 26152 (NTRO)**
+> **Social Media Analytics, Multi-Perspective Narrative Intelligence & Emerging Trend Forecasting Platform**  
+> Built for **Smart India Hackathon (SIH) 2026** — **Problem Statement 26152 (National Technical Research Organisation — NTRO)**
 
 ---
 
-## 1. Project Overview
+## 1. Project Overview & Original Intent
 
-**TRAJECT** is a social media analytics and narrative intelligence platform designed to ingest, normalize, and analyze public information cascades across multi-platform communications networks.
+**TRAJECT** (originally codenamed **TESSERA**) is an end-to-end, deterministic, explainable social intelligence platform engineered to ingest, normalize, analyze, forecast, and monitor public information cascades across communications networks.
 
-The platform addresses **SIH 2026 Problem Statement 26152 (National Technical Research Organisation - NTRO)**, focusing on multi-source social stream processing, narrative tracking, and explainable network intelligence.
+Designed around **auditable, mathematically grounded NLP rather than opaque LLM guesswork**, TRAJECT addresses three operational bottlenecks in large-scale OSINT analysis:
+1. **Cross-Channel Noise & Mutation:** Identical or paraphrased claims spread across dozens of channels without explicit attribution.
+2. **Explainability & Attribution Discipline:** Priority rankings expose every mathematical sub-component (`Spread`, `Potential Coordination`, `Observed Reach`, `Friction`) and raw message provenance (`canonical_id`, `raw_reference`) rather than claiming unverified "bot consensus" or black-box risk labels.
+3. **Temporal & Multi-Perspective Awareness:** Conversations are separated cleanly into **Trends** (*what* is being discussed) and **$1..N$ Narratives** (*distinct viewpoints and community angles* within each trend), tracked across snapshots (`lineage_id`) and forecasted over forward 24h/6h windows.
 
-### Scope & Capabilities
+### Scope & Capability Matrix
 
 | Horizon | Capabilities |
 | :--- | :--- |
-| **Current Implementation** | • Python backend foundation (`backend/app/`)<br>• Core `CanonicalMessage` schema (Pydantic v2) with strict UTC timestamp enforcement and controlled platform/author types<br>• Chat-scoped deterministic Telegram canonical ID generation (`telegram:{chat_id}:{message_id}`)<br>• Telegram message normalizer (`TelegramNormalizer`) handling plain text, captions, forwards, replies, reactions, and entity extraction<br>• MTProto collector (`Telethon`) supporting interactive terminal authentication, cloud 2FA, and live streaming<br>• Appendable, immutable raw JSONL storage (`data/raw/telegram/`)<br>• Streaming offline JSONL replay & pre-validation engine (`backend/app/replay/`) with line-level provenance preservation<br>• Columnar processed storage (`backend/app/storage/`) using Snappy-compressed Apache Parquet with 27-field typed schema, native Arrow lists, reaction maps, and UTC microsecond timestamps<br>• Data quality & deduplication engine (`backend/app/quality/`) enforcing temporal consistency, identity well-formedness, engagement integrity, first-occurrence-wins deduplication on `canonical_id`, and generating paired JSON quality audit reports<br>• **ML Dataset & Inspection Layer (4A)**: Canonical Parquet ML loader, `MLTextRecord` preparation, and deterministic statistical profiling<br>• **Language Identification & Normalization (4B)**: Deterministic multilingual language detection (`langdetect`) and social-safe text normalization<br>• **Sentiment Intelligence Baseline (4C/4D)**: Pretrained frozen sentiment adapters (English RoBERTa & Multilingual XLM-RoBERTa), evaluation metrics, and model recommendation routing<br>• **Topic Discovery Baseline (4E)**: Multilingual sentence embeddings (`paraphrase-multilingual-MiniLM-L12-v2`), unsupervised HDBSCAN clustering, deterministic c-TF-IDF keyword extraction, and representative message centroids<br>• **Topic Feature Enrichment (4F)**: Deterministic feature vectors across social/gazetteer entities, engagement metrics, observed forwarding propagation, uncredited syndication detection, and temporal cadence/burstiness<br>• **Narrative Candidate Formation & Scoring (4G)**: Bounded, explainable Priority Signal Score ($S \in [0, 1]$) with Spread, Potential Coordination, Observed Reach, and Friction sub-scores, audit rationale, and evidence-density tiers<br>• **Production Pipeline & Caching (4H)**: Unified `run_ml_pipeline` orchestration, process-level singleton `ModelLifecycleManager`, thread-safe deterministic SQLite `InferenceCache`, batch-size benchmark harness, and precomputed analytics export (`MLPipelineResult`)<br>• **Backend Analytics API (5A)**: High-performance, typed FastAPI serving layer (`/api/v1`) exposing precomputed analytics, topic clusters, prioritized narratives, canonical message streams, and pipeline telemetry with sub-2ms warm latencies<br>• **Analyst Dashboard Frontend (5B)**: Full-featured reactive UI (Vite + React + TypeScript + Tailwind/Vanilla CSS) featuring Overview telemetry, Topics exploration, Narratives breakdown, Dynamic Communities, Propagation Networks, Data Explorer, and Triage Queues<br>• **Multi-Source Corpus & Incremental Collection (6A-6D)**: Bounded collection registry across 14 intelligence channels, 6,000+ clean messages, narrative quality validation, and dynamic watermarking<br>• **Temporal Narrative Lineage Tracking (6E-6F)**: Deterministic narrative evolution tracking across temporal snapshots with cryptographic validation and lifecycle states (`PERSISTING`, `WEAKENING`, `NEW`, `DISAPPEARED`, `REAPPEARED`)<br>• **Real-Time Streaming & Live Ingestion (7A / Phase E)**: Asynchronous Telethon MTProto event listening (`NewMessage`), Staggered Background Auto-Join Worker with anti-flood jitter, bidirectional WebSocket stream (`/api/v1/ws/live`), live reactive counter increments, and non-blocking toast alert dispatch<br>• **240 backend pytest tests + 14 frontend tests passing** with zero network dependency during test runs |
-| **Planned / Future Scope** | • **X (Twitter)** ingestion collector (Essential)<br>• **Instagram** and **Facebook** collectors (Desirable)<br>• **Reddit** and **YouTube** collectors (Appreciable additional sources)<br>• Multi-node distributed inference caching (Redis/PostgreSQL)<br>• Cross-platform information cascade graph and influence propagation analysis (NetworkX / Neo4j)<br>• Aggregate and anonymized demographic profiling |
-
-> [!NOTE]
-> Capabilities marked as **Planned / Future Scope** are not yet implemented. The project is constructed strictly incrementally from verified data contracts upward.
+| **Implemented & Operational (Milestones 1–9G)** | • **Multi-Platform Canonical Ingestion**: Python ingestion framework normalizing payloads into a strict **27-field `CanonicalMessage`** Pydantic v2 contract with UTC microsecond enforcement and chat-scoped IDs (`telegram:{chat_id}:{native_id}`).<br>• **Collectors & Offline Replay**: Telethon MTProto collector (`app/collectors/telegram/`) configured across **70 enabled sources in 9 domains** (`telegram_sources.json` `v1.1.0`), plus **Discord** (`app/collectors/discord/`) and **Meta Threads** (`app/collectors/threads/`) collectors, normalizers, and 100% offline JSONL replay engines (`app/replay/`).<br>• **Durable Lakehouse & Quality Gates**: Snappy-compressed **Apache Parquet** persistence (`app/storage/parquet.py` + `engagement_observations.py`), 4-gate schema validation, and first-occurrence-wins deduplication generating `.quality.json` audit reports.<br>• **Deterministic ML Pipeline (`4A–4H`)**: Seeded language detection (`langdetect` seed `0`), social-safe NFC normalization, `paraphrase-multilingual-MiniLM-L12-v2` (384d) embeddings, HDBSCAN density clustering + c-TF-IDF keywords, RoBERTa/XLM-RoBERTa sentiment inference with thread-safe SQLite caching (`ml_inference_cache.db`), and **4G Composite Priority Scoring** ($S \in [0, 1]$).<br>• **Multi-Perspective Viewpoint Intelligence (Milestone 7)**: Separates `1 Trend -> 1..N Narratives` (`viewpoints.py`, `identity.py`), resolving **`331` semantic trends into `712` stance/community-aware narratives** over `10,444+` processed Telegram records.<br>• **Temporal Lineage & Forecasting (`6E–6F`, `8A–8E`)**: Cross-snapshot bipartite Jaccard lineage tracking (`NEW`, `PERSISTING`, `WEAKENING`, `EVOLVING`, `RESURFACING`) and causal **24h/6h Emerging Trend Forecasting** (`volume_velocity_hybrid` validated via 6-cutoff walk-forward backtest: `ROC-AUC 0.7171`, `P@10 0.8000`).<br>• **FastAPI Serving & Real-Time WebSockets (`5A`, `7A`)**: **11 typed `/api/v1` router modules** with sub-millisecond in-memory artifact caching, live Telethon `@events.NewMessage` streaming, staggered channel auto-join (5–8s anti-flood jitter), and role-aware WebSocket pub/sub (`/api/v1/ws/live`).<br>• **Operational Telegram Bot (`app/bot/`)**: Standalone asynchronous **Aiogram 3.x** worker delivering WebSocket alert pushes, interactive intelligence commands (`/status`, `/narratives`, `/trends`, `/forecast`, `/channels`, `/search`), and forward-to-triage forensic reports.<br>• **Dual-Persona Web UI & RBAC (`5B`, `9A–9G`)**: Vite + React 18 + TypeScript + Tailwind application featuring an interactive **Three.js 3D Globe** landing page, **Public Portal** (`/trends`, `/emerging-trends`), **Supabase JWT Authentication** (`JWKS`/`HS256` verification + `X-Internal-Service-Key`), and strictly protected **NTRO Analyst Console** (`/console/*`) with React Flow topology/cascade graphs and live triage queues.<br>• **Automated Verification**: **424 collected backend pytest tests** across `54` test files + **46 frontend integration & security audit tests** across `4` suites. |
+| **Planned / Future Scope** | • **X (Twitter)** native API ingestion collector (schema enum & env placeholder prepared).<br>• **Instagram**, **Reddit**, and **YouTube** collectors.<br>• **Distributed 1M+ Scale Infrastructure**: Apache Kafka ingestion bus, partitioned S3/Parquet lakehouse with DuckDB pushdown, Qdrant/Milvus HNSW ANN vector index, PostgreSQL/TimescaleDB + Redis cache cluster, and GPU ONNX/Triton inference workers.<br>• **Cross-Platform Graph Analytics**: Unified Neo4j actor/influence cascade analysis across heterogeneous social networks. |
 
 ---
 
-## 2. High-Level Architecture
+## 2. High-Level System Architecture
 
-TRAJECT decouples platform-specific ingestion protocols from downstream analytical engines using a **single canonical message representation**. Downstream machine learning, graph algorithms, and dashboard APIs operate strictly on this shared data model, avoiding redundant, platform-specific analytical pipelines.
+TRAJECT decouples platform ingestion from downstream analytics using a shared `CanonicalMessage` contract and immutable precomputed serving artifacts (zero heavy ML inference on API read paths).
 
+```mermaid
+flowchart TD
+    subgraph SOURCES["1. Social Data Sources & Collectors"]
+        TG["Telegram Public Channels\n(Telethon MTProto • 70 Sources / 9 Domains)"]
+        DC["Discord Channels/Guilds\n(REST Bot Collector)"]
+        TH["Meta Threads Profiles\n(Threads Graph Collector)"]
+        LIVE["LiveCollectorService (7A)\nNewMessage Push + 5–8s Staggered Auto-Join"]
+    end
+
+    subgraph STORAGE["2. Normalization & Columnar Lakehouse"]
+        JSONL["Immutable Raw JSONL Payloads\n(data/raw/<platform>/*.jsonl)"]
+        NORM["Normalizers & Quality Engine\n(CanonicalMessage 27-Field Contract + First-Wins Dedup)"]
+        PQ["Apache Parquet Tables (Snappy)\ntelegram_messages.parquet + engagement_observations.parquet"]
+        CACHE["SQLite Inference Cache\nml_inference_cache.db (SHA-256 Keyed)"]
+    end
+
+    subgraph ML["3. Batch ML, Lineage & Forecasting Engines"]
+        EMB["MiniLM-L12-v2 (384d) + HDBSCAN + c-TF-IDF\n(331 Semantic Trends)"]
+        SENT["CardiffNLP RoBERTa / XLM-RoBERTa Sentiment"]
+        FEAT["4F Contextual Enrichment\n(Entities, Propagation, Syndication >= 0.92, Burstiness)"]
+        VIEW["Milestone 7 Viewpoints & 4G Scoring\n(712 Branched Narratives • S in [0, 1])"]
+        LIN["6E/6F Temporal Lineage Tracker\n(Jaccard State Machine)"]
+        FC["8A–8E Forecasting Engine\n(24h/6h Volume+Velocity Hybrid)"]
+    end
+
+    subgraph API["4. FastAPI Serving & Security Boundary (app/main.py)"]
+        REPO["In-Memory Artifact & Forecast Repositories\n(Thread-Safe mtime Cache)"]
+        AUTH["Supabase JWT Verifier (JWKS / HS256)\n+ X-Internal-Service-Key"]
+        REST["11 Typed /api/v1 Routers + /ws/live\n(/public/* Sanitized vs Protected NTRO Routes)"]
+    end
+
+    subgraph CLIENTS["5. Operational Consumers"]
+        PUB["Public Web Portal\n(/, 3D Globe, /trends, /emerging-trends)"]
+        NTRO["NTRO Analyst Console (/console/*)\nOverview, Trends, Narratives, Communities, Propagation, Alerts, Explorer"]
+        BOT["Standalone Aiogram 3.x Telegram Bot\nAlert Broadcasts, Chat Queries & Forward Triage"]
+    end
+
+    TG & DC & TH --> JSONL --> NORM --> PQ
+    TG --> LIVE --> NORM
+    LIVE -->|In-Flight Alerts & Messages| REST
+    PQ --> EMB & SENT & FC
+    EMB & SENT <--> CACHE
+    EMB & SENT --> FEAT --> VIEW --> LIN
+    VIEW & LIN & FC --> REPO --> REST
+    AUTH --> REST
+    REST <-->|HTTP & WS| PUB & NTRO & BOT
 ```
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                                   DATA SOURCES                                  │
-│          Telegram MTProto (Active) │ X (Planned) │ Future Platforms             │
-└───────────────────────┬─────────────────────────────────┬───────────────────────┘
-                        │ (Batch Collection)              │ (Real-Time Events)
-                        ▼                                 ▼
-┌─────────────────────────────────────────┐  ┌────────────────────────────────────┐
-│      BATCH COLLECTOR & STORAGE          │  │     LIVE STREAMING ENGINE (7A)     │
-│  • TelegramCollector (Bounded Batch)    │  │  • LiveCollectorService (Telethon) │
-│  • Immutable Raw JSONL Storage          │  │  • Staggered Auto-Join (Jittered)  │
-│  • Offline Streaming Replay (Provenance)│  │  • TelegramNormalizer (Real-Time)  │
-│  • Canonical Normalization              │  │  • Live Parquet Append & In-Memory │
-│  • Quality, Validation & First-Wins Dedup│  │    Counter Increments             │
-│  • Snappy Columnar Parquet Persistence  │  │  • StreamingManager Hub (Pub/Sub)  │
-└───────────────────────┬─────────────────┘  └─────────────────┬──────────────────┘
-                        │                                      │
-                        ▼                                      │
-┌─────────────────────────────────────────┐                    │
-│   SHARED ML & NARRATIVE INTELLIGENCE    │                    │
-│  • Model Lifecycle Manager (Singleton)  │                    │
-│  • Deterministic SQLite Inference Cache │                    │
-│  • Multilingual MiniLM & HDBSCAN Topics │                    │
-│  • 4F Topic Feature Enrichment          │                    │
-│  • 4G Narrative Formation & Scoring     │                    │
-│  • 6E/6F Temporal Narrative Lineage     │                    │
-│  • Precomputed Analytics Artifacts      │                    │
-└───────────────────────┬─────────────────┘                    │
-                        │                                      │
-                        ▼                                      ▼
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                        FASTAPI ANALYTICS & STREAMING API                        │
-│    REST Endpoints: /api/v1/analytics, /topics, /narratives, /messages           │
-│    WebSocket Hub:  /api/v1/ws/live (Live messages, toast alerts, sync stats)    │
-└───────────────────────────────────────┬─────────────────────────────────────────┘
-                                        │ (HTTP + WebSocket)
-                                        ▼
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                  REACTIVE ANALYST DASHBOARD UI (Vite + React)                   │
-│  • Overview Page: Real-time telemetry, live reactive counter bump (+N new)      │
-│  • Topics & Narratives: Semantic c-TF-IDF keyword clusters & explainable scoring │
-│  • Communities & Propagation: Dynamic network topology & forward cascade trees  │
-│  • Alerts Triage Queue: Live toast dispatch, triage statuses, header popover    │
-│  • Data Explorer: Infinite scrolling raw/canonical message inspection table     │
-└─────────────────────────────────────────────────────────────────────────────────┘
-```
-
-### Why Raw Data is Retained
-1. **Offline Replay**: Normalization rules, entity regexes, or parsing logic can be updated and re-executed over historical data without re-contacting Telegram.
-2. **Reproducibility & Auditing**: Raw social payloads serve as an immutable record of what the platform returned at collection time.
-3. **Debugging**: Protocol or serialization anomalies can be isolated against exact raw structures.
-4. **Rate Limit & Flood Protection**: Eliminates redundant network requests to public communication channels.
 
 ---
 
 ## 3. Repository Structure
 
-TRAJECT is organized as a unified monorepo with top-level separation between application layers:
-
 ```text
-TRAJECT/
+Traject/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/               # FastAPI REST & WebSocket endpoints
-│   │   │   ├── analytics.py      # Summary metrics & overview
-│   │   │   ├── messages.py       # Canonical message inspection
-│   │   │   ├── narratives.py     # Prioritized narrative candidates
-│   │   │   ├── stream.py         # WebSocket /ws/live pub/sub gateway
-│   │   │   └── topics.py         # HDBSCAN clusters & c-TF-IDF keywords
-│   │   ├── collectors/telegram/  # Telethon client, serializer, & multi-source collector
-│   │   ├── ml/                   # ML pipeline (sentiment, embeddings, HDBSCAN, narratives)
-│   │   ├── normalizers/          # Telegram-to-Canonical transformer
-│   │   ├── quality/              # Validation diagnostics & first-wins deduplication
-│   │   ├── replay/               # Streaming offline raw JSONL replayer
-│   │   ├── repositories/         # Thread-safe in-memory query & caching engine
-│   │   ├── services/             # Live streaming & background auto-join services
-│   │   │   ├── live_collector_service.py # Telethon NewMessage listener & auto-join
-│   │   │   └── streaming_manager.py      # WebSocket connection hub & alert dispatch
-│   │   ├── storage/              # Snappy-compressed Apache Parquet persistence
-│   │   └── temporal/             # Multi-snapshot narrative lineage tracking engine
-│   ├── tests/                    # 240 automated offline pytest tests
-│   ├── pyproject.toml            # Backend dependencies & configuration
-│   └── README.md                 # Backend-specific developer documentation
-├── frontend/                     # Active React + Vite + TypeScript Analyst Dashboard
+│   │   ├── api/
+│   │   │   ├── deps.py                    # Service providers, JWT/Internal-Key auth & RBAC guards
+│   │   │   └── v1/                        # 11 FastAPI routers: public, health, analytics, trends,
+│   │   │                                  # topics, narratives, messages, pipeline, temporal, stream, forecasting
+│   │   ├── analytics/                     # 6C evidence-density & cross-source validation engine
+│   │   ├── bot/                           # Standalone Aiogram 3.x operational Telegram Bot
+│   │   │   ├── handlers/                  # commands.py, triage.py, callbacks.py
+│   │   │   └── services/                  # WebSocket alert listener & authenticated HTTP client
+│   │   ├── collectors/
+│   │   │   ├── telegram/                  # Telethon client, 70-channel registry, checkpointing, corpus builder
+│   │   │   ├── discord/                   # Discord collector & serializer
+│   │   │   └── threads/                   # Meta Threads collector & serializer
+│   │   ├── core/                          # Deterministic root discovery (.env), APISettings, SupabaseJWTVerifier
+│   │   ├── ml/
+│   │   │   ├── dataset.py                 # Parquet loader & LanguageAwareMLTextRecord prep
+│   │   │   ├── language.py                # Seeded langdetect (seed=0)
+│   │   │   ├── normalization.py           # Unicode NFC & social-token-safe normalization
+│   │   │   ├── sentiment/                 # English RoBERTa & Multilingual XLM-RoBERTa adapters + metrics
+│   │   │   ├── topics/                    # MiniLM-L12-v2 embeddings, HDBSCAN clustering, c-TF-IDF
+│   │   │   ├── features/                  # 4F enrichment (entities, engagement, propagation, temporal)
+│   │   │   ├── narratives/                # Viewpoints, framing, identity synthesis, 4G scoring, promotion
+│   │   │   ├── forecasting/               # Causal topic profiles, walk-forward backtest, 8E hybrid engine
+│   │   │   └── pipeline/                  # 4H orchestrator, ModelLifecycleManager, SQLite InferenceCache
+│   │   ├── normalizers/                   # telegram.py, discord.py, threads.py -> CanonicalMessage
+│   │   ├── quality/                       # 4-gate schema validation & first-occurrence deduplication
+│   │   ├── replay/                        # 100% offline JSONL replayers (telegram, discord, threads)
+│   │   ├── repositories/                  # In-memory query & mtime-cached artifact/forecast repositories
+│   │   ├── schemas/                       # CanonicalMessage, API contracts, auth, forecasting, kinetics
+│   │   ├── services/                      # Analytics, Forecast, Message, LiveCollector, StreamingManager
+│   │   ├── storage/                       # Snappy Apache Parquet persistence for messages & observations
+│   │   └── temporal/                      # Multi-window kinetics (8A) & cross-snapshot Jaccard lineage (6E)
+│   ├── config/                            # telegram_sources.json (70 sources), telegram_collection.json & schemas
+│   ├── scripts/                           # Batch collection, ML snapshot, lineage, backtest, forecast & launcher scripts
+│   ├── tests/                             # 54 offline pytest modules (424 collected tests)
+│   ├── pyproject.toml                     # Python 3.11+ dependencies & pytest config
+│   └── README.md                          # Backend developer & operational reference
+├── frontend/
 │   ├── src/
-│   │   ├── components/           # UI components (alerts, explorer, network, feedback)
-│   │   ├── contexts/             # React LiveStreamContext for real-time WebSocket state
-│   │   ├── layout/               # AppShell, Sidebar, Header, and MobileNav
-│   │   ├── pages/                # Overview, Topics, Narratives, Communities, Propagation, Alerts, Explorer
-│   │   └── services/             # Axios API client & websocketService.ts
-│   ├── package.json              # Frontend dependencies (Lucide, Recharts, TailwindCSS)
-│   └── vite.config.ts            # Vite dev server & API proxy config
-├── data/
-│   ├── raw/telegram/             # Raw immutable JSONL payloads (gitignored)
-│   ├── processed/telegram/       # Columnar Parquet datasets & ML artifacts (gitignored)
-│   └── manifests/telegram/       # Reproducible snapshot manifests (gitignored)
-├── docs/                         # Comprehensive architecture & milestone audit documents
-├── .env                          # Local secrets & API credentials (gitignored)
-├── .env.example                  # Sanitized template for environment variables
-├── .gitignore                    # Git exclusions (credentials, sessions, datasets)
-└── README.md                     # Root project documentation (this file)
+│   │   ├── app/                           # Routes (PublicShell vs protected NtroShell) & providers
+│   │   ├── auth/                          # Supabase browser client & AuthContext
+│   │   ├── components/                    # ProtectedRoute, TopNavigation, charts, React Flow graphs, trees
+│   │   ├── contexts/                      # RoleContext & LiveStreamContext (WebSocket state)
+│   │   ├── pages/                         # Landing (3D Globe), Overview, Trends, EmergingTrends, Narratives,
+│   │   │                                  # Communities, Propagation, Alerts, Explorer, Auth, Settings
+│   │   ├── services/                      # Typed API client, forecastService, trendService, websocketService
+│   │   ├── shells/                        # PublicShell vs NtroShell (/console/*)
+│   │   ├── types/                         # TypeScript API, forecasting, alerts & community models
+│   │   └── utils/                         # 50+ Telegram channel registry, Story/Topic formatters, semantic guards
+│   ├── docs/api-contract.md               # REST / WebSocket integration contract
+│   ├── tests/                             # 4 integration & security audit suites (46 tests)
+│   ├── package.json                       # React 18.3, Vite 6.0, Three.js, @xyflow/react, ECharts, Tailwind
+│   ├── vite.config.ts                     # Vite proxy (/api -> 127.0.0.1:8000, ws: true) & root envDir
+│   └── README.md                          # Frontend developer documentation
+├── docs/                                  # Complete Technical Guide, benchmarks, Milestone 5A–9G architecture docs
+├── data/                                  # Raw JSONL, Parquet lakehouse, manifests, snapshots, lineage, forecasts
+├── complete_technical_guide.md            # Root pointer to docs/COMPLETE_TECHNICAL_GUIDE.md
+├── .env.example                           # Unified repository environment template
+└── README.md                              # Root documentation (this file)
 ```
 
 ---
 
-## 4. Current Status & Milestone Accomplishments
+## 4. The Canonical Message Contract (27 Fields)
 
-### Milestone 1: Core Foundation & Canonical Data Contract
-* **Canonical Schema (`CanonicalMessage`)**: Built on Pydantic v2 with `extra="forbid"`, string trimming, and strict validation.
-* **Controlled Types**: Enums for `Platform` (`telegram`, `x`) and `AuthorType` (`channel`, `group`, `user`, `unknown`).
-* **Strict UTC Timestamps**: `published_at` and `collected_at` reject naive datetimes; non-UTC timezoned timestamps are converted to UTC.
-* **Chat-Scoped Telegram Canonical IDs**: Standardized as `telegram:{chat_id}:{message_id}` (e.g. `telegram:-100123456789:104523`). Because Telegram message IDs are scoped per channel/chat, this prevents ID collisions across different tracked channels.
-* **Telegram Normalizer**: Maps synthetic and raw Telegram structures into validated `CanonicalMessage` objects, supporting plain text, media captions, forwarded messages, replies, threads, reactions, and entity extraction (URLs, hashtags, mentions).
-* **Security & Environment**: Root `.env` discovery with OS-level environment variable precedence (`override=False`). Complete `.gitignore` protections for data, virtualenvs, test caches, and secrets.
-
-### Milestone 2: Telegram MTProto Ingestion & Session Lifecycle
-* **Telethon MTProto Collector**: Implemented using user account authentication via Telethon (not restricted by bot token limitations).
-* **Deliberate Serialization Layer**: `TelethonMessageSerializer` converts complex, non-JSON Telethon objects into safe primitive Python dictionaries before persistence.
-* **Interactive Authentication & 2FA**:
-  * Automatically detects whether a session is already authorized (`client.is_user_authorized()`).
-  * If unauthorized, launches interactive terminal sign-in prompting for phone, login code, and cloud 2FA password (using `getpass.getpass`).
-  * Subsequent runs automatically reuse the local authenticated session without prompting.
-* **Clean Session Recovery**: Intercepts `AuthKeyUnregisteredError` and provides actionable recovery guidance (instructing the user to remove invalid session files) rather than producing an opaque traceback.
-* **Secret Protection**: API hashes, phone numbers, login codes, and 2FA passwords are masked or omitted from logs. Session files (`*.session`, `*.session-journal`) are strictly gitignored.
-* **Raw JSONL Persistence**: Bounded batches of raw messages are appended line-by-line to `data/raw/telegram/{channel}_{timestamp}.jsonl` before normalization.
-
-### Milestone 3A: Raw Telegram JSONL Replay & Validation
-* **100% Offline Replay**: Incremental streaming reader (`iter_raw_telegram_jsonl`) that consumes local JSONL files without initiating any network connection or Telethon client.
-* **Pre-Validation**: Lightweight structural pre-validation checking required message IDs, chat identifiers, and timestamps before reaching the normalizer.
-* **Single Normalizer Invariant**: Directly routes raw records through `TelegramNormalizer.normalize`, guaranteeing zero duplication of normalization logic.
-* **Line-Level Provenance**: Every `ReplayRecord` preserves source file path, line number, and raw reference pointer.
-* **Raw Immutability**: Opens raw files strictly in read-only mode (`"r"`), preserving raw data as immutable ground truth.
-
-### Milestone 3B: Durable Processed Storage with Apache Parquet
-* **High-Performance Columnar Storage**: `app.storage.parquet` maps `CanonicalMessage` instances into a Snappy-compressed Apache Parquet dataset using `pyarrow`.
-* **Complete Schema Mapping**: All 27 domain model fields explicitly represented in `CANONICAL_MESSAGE_ARROW_SCHEMA`.
-* **Native Complex Types**: Preserves list entities (`urls`, `hashtags`, `mentions`, `media_types`) as native Arrow lists and reaction maps as native Arrow maps (`pa.map_(pa.string(), pa.int64())`).
-* **Microsecond UTC Timestamps**: Timestamps are stored as 64-bit microsecond integers with UTC timezone metadata (`pa.timestamp('us', tz='UTC')`).
-* **Audit Metadata**: File footer stores schema version, generation timestamp, and raw source filenames with zero secret leakage.
-* **Overwrite Guard**: Enforces safe default (`overwrite=False`) preventing accidental data loss.
-
-### Milestone 3C: Data Quality, Deduplication & Dataset Provenance
-* **Quality Diagnostics (`app.quality.validation`)**: Deterministic validation checking identity well-formedness, strict temporal consistency (`collected_at >= published_at`), nonnegative engagement metrics, and content rules (media-only permitted).
-* **Severity Distinction**: Differentiates `ERROR` (rejects record from processed storage) from `WARNING` (logs diagnostic issue but retains usable data).
-* **Deterministic Deduplication**: Deduplicates strictly by `canonical_id` (`telegram:{chat_id}:{message_id}`) using a **first-occurrence-wins** policy. Duplicate occurrences are logged with dual provenance (first and duplicate locations) in the audit report.
-* **Paired Output Artifacts**: Generating Parquet produces paired dataset and audit files:
-  * Columnar Parquet: `data/processed/telegram/telegram_messages.parquet`
-  * JSON Audit Report: `data/processed/telegram/telegram_messages.quality.json`
-
-
-### Real-World Telegram Smoke Test
-A live verification smoke test was executed against a public Telegram broadcast channel:
-* **Target Channel**: `@GenshinUpdate_STR` (Public broadcast channel)
-* **Ingestion Limit**: 10 messages
-* **Results**:
-  * Successfully connected to Telegram MTProto gateway (`149.154.167.51:443`).
-  * Authenticated user session saved to `traject_collector_session.session`.
-  * **10 raw records** written to `data/raw/telegram/GenshinUpdate_STR_20260902_194324.jsonl`.
-  * **10 canonical messages** validated through `TelegramNormalizer`.
-  * **0 errors, 0 dropped messages**.
-
-This live test confirms that the complete pipeline operates reliably on production data:
-$$\text{Telegram Network} \longrightarrow \text{Telethon Client} \longrightarrow \text{Raw JSONL File} \longrightarrow \text{TelegramNormalizer} \longrightarrow \text{CanonicalMessage Contract}$$
-
-### Milestone 4A–4H: Machine Learning Intelligence Layer
-* **4A (Dataset & Inspection)**: Canonical Parquet ML loader, `LanguageAwareMLTextRecord` preparation, and deterministic statistical profiling.
-* **4B (Language & Normalization)**: Deterministic multilingual language detection (`langdetect` with seed 0) and social-safe text normalization preserving hashtags, handles, and URLs.
-* **4C/4D (Sentiment Baseline)**: Pretrained frozen sentiment inference adapters (English RoBERTa & Multilingual XLM-RoBERTa) with per-language evaluation metrics and dynamic routing.
-* **4E (Topic Discovery)**: Multilingual sentence embeddings (`paraphrase-multilingual-MiniLM-L12-v2`), unsupervised HDBSCAN density clustering, c-TF-IDF keyword extraction, and centroid message selection.
-* **4F (Topic Feature Enrichment)**: Deterministic feature vectors computing entity extraction, engagement metrics, observed forward propagation, uncredited syndication, and temporal cadence/burstiness.
-* **4G (Narrative Formation & Scoring)**: Deterministic 1-to-1 promotion of topic clusters to Narrative Candidates, bounded Priority Signal Scoring ($S \in [0, 1]$), and observational evidence density tiers.
-* **4H (Unified Orchestration & Caching)**: Unified `run_ml_pipeline` orchestration, process-level singleton `ModelLifecycleManager`, thread-safe deterministic SQLite `InferenceCache`, and precomputed analytics export (`MLPipelineResult`).
-
-### Milestone 5A & 5B: Serving API & Reactive Analyst UI
-* **5A (FastAPI Analytics API)**: High-performance, typed REST endpoints (`/api/v1/analytics`, `/narratives`, `/topics`, `/messages`, `/pipeline/metrics`) serving precomputed analytics with sub-2ms warm latencies and zero ML on the serving path.
-* **5B (Analyst Dashboard Frontend)**: Modern Vite + React TypeScript dashboard featuring Overview telemetry, Topic clusters, Narrative triage, Dynamic Communities, Propagation Networks, Data Explorer, and System Status.
-
-### Milestone 6A–6F: Multi-Channel Corpus Expansion & Temporal Lineage
-* **6A (Multi-Channel Registry)**: Version-controlled registry (`telegram_sources.json`) across 14 verified intelligence channels covering geopolitics, conflict, cybersecurity, and Indian defense.
-* **6B (Real Expanded Corpus)**: 6,036+ clean canonical messages, deduplicated and persisted to Parquet with zero synthetic artifacts.
-* **6C (Narrative Quality Audit)**: Cross-source narrative quality assessment, verifying cross-channel amplification and shared coverage.
-* **6D (Incremental Watermarking)**: Bounded incremental collector tracking dynamic high-water marks per channel (`last_seen_message_id`).
-* **6E/6F (Temporal Narrative Lineage Tracking)**: Deterministic narrative evolution tracking across temporal snapshots ($A \rightarrow B$) producing verified state transitions (`PERSISTING`, `WEAKENING`, `NEW`, `DISAPPEARED`, `REAPPEARED`) with Jaccard similarity metrics and cryptographic SHA-256 integrity verification.
-
-### Milestone 7A: Real-Time Streaming & Live Ingestion (Phase E)
-* **Asynchronous Telethon MTProto Daemon**: Captures live `NewMessage` events across monitored channels in real time.
-* **Staggered Auto-Join Worker**: Automatically resolves channel entities and joins target channels with randomized jitter (5–8s) to prevent Telegram FloodWait or anti-spam bans.
-* **WebSocket Ingestion Gateway (`/api/v1/ws/live`)**: High-throughput pub/sub gateway broadcasting live canonical messages, priority alert events, and sync stats to connected analyst clients.
-* **Frontend Reactive Synchronization**: Live counter bumping (`TOTAL INGESTED +N new`), real-time toast alert dispatches, and notification popovers without page reloads.
-
----
-
-## 5. The Canonical Message Contract
-
-All social platforms normalize into the `CanonicalMessage` model ([`backend/app/schemas/canonical_message.py`](file:///d:/Projects/Traject/backend/app/schemas/canonical_message.py)):
+Every supported social platform (`telegram`, `x`, `discord`, `threads`) normalizes into [`CanonicalMessage`](backend/app/schemas/canonical_message.py) before touching storage or ML engines:
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `canonical_id` | `str` | Unique canonical identifier (`telegram:{chat_id}:{message_id}` or `x:{native_id}`). |
-| `platform` | `Platform` | Origin platform enum (`telegram`, `x`). |
-| `native_id` | `str` | Platform-native post or status ID. |
-| `author_id` | `str` | Unique ID of author or publishing channel. |
-| `author_username` | `str \| None` | Screen name or handle (e.g. `@channel_name`). |
-| `author_type` | `AuthorType` | Categorization: `channel`, `group`, `user`, or `unknown`. |
-| `channel_title` | `str \| None` | Display title of channel or community group. |
-| `subscriber_count` | `int \| None` | Follower or participant count at collection time. |
+| `canonical_id` | `str` | Deterministic primary key (`telegram:{chat_id}:{native_id}` or `{platform}:{native_id}`). |
+| `platform` | `Platform` | Validated origin platform enum (`telegram`, `x`, `discord`, `threads`). |
+| `native_id` | `str` | Platform-native post or message ID. |
+| `author_id` | `str` | Author or publishing channel ID. |
+| `author_username` | `str \| None` | Screen name or channel handle. |
+| `author_type` | `AuthorType` | Controlled category: `channel`, `group`, `user`, or `unknown`. |
+| `channel_title` | `str \| None` | Display title of the channel or server thread. |
+| `subscriber_count` | `int \| None` | Follower, member, or subscriber count at collection time. |
 | `published_at` | `datetime` | Original publication timestamp (strictly timezone-aware UTC). |
 | `collected_at` | `datetime` | Ingestion timestamp (strictly timezone-aware UTC). |
-| `text_content` | `str` | Clean UTF-8 textual content or media caption. |
-| `language` | `str \| None` | Detected or reported language code (e.g. `en`, `hi`). |
-| `media_types` | `list[str]` | List of media categories (`['photo']`, `['video']`, `['document']`). |
-| `has_media` | `bool` | Flag indicating media attachment presence. |
-| `is_forward` | `bool` | True if forwarded from another channel or user. |
-| `is_repost` | `bool` | True if native platform repost / retweet. |
-| `origin_source_id` | `str \| None` | Identifier of original post if forwarded/reposted. |
-| `reply_to_id` | `str \| None` | Parent message ID if this is a comment or reply. |
-| `thread_id` | `str \| None` | Conversation or forum topic root ID. |
-| `views_count` | `int \| None` | Verified impression count. |
-| `forwards_count` | `int \| None` | Share or forward count. |
-| `replies_count` | `int \| None` | Reply count. |
-| `reactions` | `dict[str, int]` | Standardized mapping of emoji to counts (e.g. `{"👍": 42}`). |
+| `text_content` | `str` | Cleaned UTF-8 body or media caption. |
+| `language` | `str \| None` | ISO 639-1 language tag (e.g. `en`, `hi`, `ru`) or `unknown`. |
+| `media_types` | `list[str]` | Media attachments (`['photo']`, `['video']`, `['document']`). |
+| `has_media` | `bool` | Presence flag for attached media. |
+| `is_forward` | `bool` | Whether the message was forwarded from another source. |
+| `is_repost` | `bool` | Whether the message is a native repost/quote. |
+| `origin_source_id` | `str \| None` | Upstream channel/message identifier for forwards or reposts. |
+| `reply_to_id` | `str \| None` | Native parent ID if replying to another post. |
+| `thread_id` | `str \| None` | Forum thread or conversation root ID. |
+| `views_count` | `int \| None` | Impression or view count ($\ge 0$). |
+| `forwards_count` | `int \| None` | Forward or share count ($\ge 0$). |
+| `replies_count` | `int \| None` | Direct reply count ($\ge 0$). |
+| `reactions` | `dict[str, int]` | Emoji-to-count map (e.g. `{"👍": 42, "🔥": 12}`). |
 | `urls` | `list[str]` | Extracted HTTP/HTTPS URLs. |
-| `hashtags` | `list[str]` | Extracted hashtags (`#tag`). |
+| `hashtags` | `list[str]` | Extracted hashtags (`#osint`). |
 | `mentions` | `list[str]` | Extracted mentions (`@user`). |
-| `raw_reference` | `str \| None` | Traceability reference to the immutable raw record (file and line index). |
+| `raw_reference` | `str \| None` | Immutable provenance pointer (`filename.jsonl:line_number`). |
 
 ---
 
-## 6. Setup & Installation (New Developer Onboarding)
-
-Welcome to TRAJECT! This guide will walk you through setting up the complete development environment from scratch, installing all dependencies, verifying with automated tests, and running the machine learning pipeline.
+## 5. Setup & Quick Start
 
 ### Prerequisites
-* **Python 3.11+** (Tested on Python 3.11, 3.12, and 3.13.14).
-* **Git** (for version control).
-* *(Optional)* **Telegram Account** and API credentials from [my.telegram.org](https://my.telegram.org) — **Only needed for collecting live data from Telegram**. Offline replay, dataset inspection, and the complete ML pipeline run 100% offline without Telegram credentials!
-* *(Optional)* **Hugging Face Account & Token** — Public model weights download automatically without a token. Set `HF_TOKEN` in `.env` if you experience rate limiting or want to use a personal access token.
+- **Python 3.11+** (tested on Python 3.11–3.14)
+- **Node.js 18+** & **npm**
+- **Git**
+- *(Optional)* **Telegram API credentials** ([my.telegram.org](https://my.telegram.org)) for live Telethon MTProto collection and a **BotFather token** (`TELEGRAM_BOT_TOKEN`) for the Telegram Bot worker. All unit tests, offline replay, and API serving work offline with precomputed artifacts.
+- *(Optional)* **Supabase project** credentials (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL`) for dual-persona role authentication. Without Supabase credentials, public views operate cleanly in unauthenticated preview mode without fabricating analyst roles.
 
----
-
-### Step 1: Clone Repository & Create Virtual Environment
+### 1. Configure Unified Root Environment (`.env`)
+TRAJECT discovers `.env` automatically from the repository root (`backend/app/core/config.py` and `frontend/vite.config.ts` via `envDir: '..'`):
 
 ```powershell
-# Clone repository
-git clone https://github.com/ezManish/Traject.git
-cd Traject
+# From repository root:
+Copy-Item .env.example .env
+```
 
-# Create Python virtual environment under backend/
+Key variable groups in [`.env.example`](.env.example):
+- **MTProto Collector**: `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION`, `TELEGRAM_PHONE`
+- **Telegram Bot**: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALERT_CHAT_ID`, `BACKEND_API_BASE_URL`, `BACKEND_WS_URL`, `INTERNAL_SERVICE_KEY`
+- **Other Collectors**: `DISCORD_BOT_TOKEN`, `THREADS_ACCESS_TOKEN`
+- **Storage & Serving**: `DATA_RAW_DIR`, `DATA_PROCESSED_DIR`, `ML_CACHE_PATH`, `API_HOST`, `API_PORT`, `API_PREFIX`, `API_CORS_ORIGINS`
+- **Frontend & Dual-Persona RBAC**: `VITE_API_BASE_URL`, `VITE_USE_MOCK_DATA`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_JWKS_URL`, `SUPABASE_ISSUER`, `SUPABASE_AUDIENCE`, `NTRO_ANALYST_EMAILS`
+
+### 2. Install Backend & Frontend Dependencies
+
+```powershell
+# Backend (from repository root):
 cd backend
 python -m venv .venv
-
-# Activate virtual environment
-# Windows (PowerShell):
 .\.venv\Scripts\Activate.ps1
-
-# Windows (Command Prompt):
-.\.venv\Scripts\activate.bat
-
-# Linux / macOS (Bash/Zsh):
-source .venv/bin/activate
-```
-
----
-
-### Step 2: Install Dependencies
-
-Install TRAJECT's core backend, storage, and machine learning packages in editable development mode:
-
-```powershell
-# From within backend/ (with .venv activated):
 pip install --upgrade pip
 pip install -e ".[dev,test]"
-```
 
-> [!NOTE]
-> **Windows Platform Note**: Windows systems automatically pull `tzdata` (specified in `pyproject.toml`) to ensure exact microsecond UTC timezone handling for Arrow and Parquet storage.
-
----
-
-### Step 3: Configure Environment (`.env`)
-
-TRAJECT configuration is managed centrally via a `.env` file at the **repository root**:
-
-1. Copy the template to `.env`:
-   ```powershell
-   # Windows (PowerShell from repository root):
-   Copy-Item .env.example .env
-
-   # Linux / macOS:
-   cp .env.example .env
-   ```
-2. The default values in `.env.example` are immediately functional for offline development, local unit tests, and ML pipeline runs!
-3. If you plan to collect live data from Telegram, open `.env` and fill in `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, and `TELEGRAM_PHONE`.
-
----
-
-### Step 4: Verify Installation (Run the 200-Test Suite)
-
-Run the full automated test suite to ensure all schemas, collectors, normalizers, storage engines, machine learning pipelines, and the Analytics API are functioning properly:
-
-```powershell
-# From within backend/ directory (with .venv activated):
-pytest -q
-
-# Or from repository root:
-pytest -q
-```
-
-**Expected Result**:
-```text
-============================ 200 passed in ~60s =============================
-```
-*Zero network calls are made during tests. All tests use mocked clients, deterministic synthetic fixtures, and local datasets.*
-
-
----
-
-## 7. Running the Machine Learning Pipeline
-
-TRAJECT includes an end-to-end production ML pipeline (Milestone 4H) that performs language identification, safe social text normalization, sentence embedding, unsupervised HDBSCAN topic discovery, contextual feature enrichment, and narrative priority scoring.
-
-### 1. Run Pipeline on Synthetic 16-Record Fixture
-```powershell
-# From backend/ directory:
-python -m app.ml.pipeline.orchestrator --fixture tests/fixtures/features/synthetic_enrichment_fixture.jsonl
-```
-This executes the 5-stage pipeline, demonstrates inference caching, outputs the runtime telemetry report, and shows promoted narrative candidates with their composite Priority Signal Scores.
-
-### 2. Run Pipeline on Processed Parquet Dataset & Export Artifact
-```powershell
-# From backend/ directory:
-python -m app.ml.pipeline.orchestrator --parquet ../data/processed/telegram/telegram_messages.parquet --output ../data/processed/telegram/telegram-analytics-artifact.json --overwrite
-```
-
-### 3. Run Batch-Size Performance Benchmark
-```powershell
-# From backend/ directory:
-python -m app.ml.pipeline.benchmark
-```
-Benchmarks CPU inference across mini-batch sizes 8, 16, 32, and 64, recording operating system Peak RSS and Python heap allocations.
-
----
-
-## 8. Data Pipelines & Telegram Collector
-
-### Streaming Offline JSONL Replay (Milestone 3A)
-Replays raw platform payloads through the normalization engine without hitting external APIs:
-```powershell
-# From backend/ directory:
-python -m app.replay.telegram_jsonl --input ../data/raw/telegram/GenshinUpdate_STR_20260902_194324.jsonl --output ../data/processed/telegram/replay_output.jsonl
-```
-
-### Data Quality & Deduplication (Milestone 3C)
-Validates schema integrity, removes duplicates via `canonical_id` (first-occurrence-wins), and outputs paired Parquet and `.quality.json` audit reports:
-```powershell
-# From backend/ directory:
-python -m app.quality.validation --input ../data/processed/telegram/replay_output.jsonl --output ../data/processed/telegram/telegram_messages.parquet
-```
-
-### Running the Live Telegram Collector (Optional)
-If Telegram credentials are configured in `.env`, collect live messages from any public channel:
-```powershell
-# From backend/ directory:
-python -m app.collectors.telegram.collector --channel "@GenshinUpdate_STR" --limit 10
-```
-*On first run, Telethon prompts for a login verification code sent to your Telegram app. The session is persisted locally (`traject_collector_session.session`) for immediate passwordless subsequent runs.*
-
----
-
----
-
-## 9. Running the Backend Analytics API (Milestone 5A)
-
-TRAJECT includes a high-performance, typed FastAPI serving layer (`/api/v1`) that exposes precomputed narrative intelligence, semantic topic clusters, and canonical social media records without executing any ML inference on the request path.
-
-### Step-by-Step Terminal Guide
-
-#### 1. Open PowerShell and Navigate to Backend
-```powershell
-cd D:\Projects\Traject\backend
-```
-
-#### 2. Activate Virtual Environment
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-> [!NOTE]
-> If your PowerShell execution policy blocks running scripts, run this one-time bypass in your terminal session:
-> ```powershell
-> Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-> ```
-
-#### 3. Start the API Server
-```powershell
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-You should see console output confirming the server has started and loaded artifacts:
-```text
-INFO:     Will watch for changes in: ['D:\\Projects\\Traject\\backend']
-INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
-INFO:     Started reloader process using WatchFiles
-INFO:     Started server process
-INFO:     Waiting for application startup.
-INFO:     TRAJECT Backend Analytics API initializing...
-INFO:     Application startup complete.
-```
-
-#### 4. Verify Endpoints While the Server is Running
-
-##### Option A: Interactive Browser Documentation (Swagger UI)
-Open **[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)** in your browser to inspect and interactively test all 10 API endpoints.
-Alternative documentation formats:
-* **ReDoc**: [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
-* **OpenAPI JSON Schema**: [http://127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json)
-
-##### Option B: Terminal Verification (PowerShell)
-Open a second PowerShell window and test the core endpoints with `Invoke-RestMethod` (or `curl`):
-
-* **Health Check & In-Memory Artifact Status:**
-  ```powershell
-  Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
-  ```
-  *Response:*
-  ```json
-  {
-    "status": "healthy",
-    "version": "0.1.0",
-    "active_records_count": 10,
-    "active_narratives_count": 3,
-    "active_topics_count": 2,
-    "pipeline_stage": "READY"
-  }
-  ```
-
-* **Analytics Dashboard Overview:**
-  ```powershell
-  Invoke-RestMethod http://127.0.0.1:8000/api/v1/analytics
-  ```
-
-* **Prioritized Narratives (sorted by Signal Score descending):**
-  ```powershell
-  Invoke-RestMethod http://127.0.0.1:8000/api/v1/narratives
-  ```
-
-* **Discovered Semantic Topics:**
-  ```powershell
-  Invoke-RestMethod http://127.0.0.1:8000/api/v1/topics
-  ```
-
-* **Canonical Messages:**
-  ```powershell
-  Invoke-RestMethod http://127.0.0.1:8000/api/v1/messages
-  ```
-
-* **ML Pipeline Metrics & Provenance:**
-  ```powershell
-  Invoke-RestMethod http://127.0.0.1:8000/api/v1/pipeline/metrics
-  ```
-
-#### 5. Stopping the Server
-Press `CTRL+C` in the terminal running Uvicorn to shut down the server cleanly.
-
-### Available Endpoints Summary (`/api/v1`)
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/v1/health` | Operational readiness and artifact loading state. |
-| `GET` | `/api/v1/analytics` | Dashboard summary metrics, message volume, and priority distribution. |
-| `GET` | `/api/v1/narratives` | Paginated, filterable prioritized narrative candidates. |
-| `GET` | `/api/v1/narratives/{id}` | Detailed explainable narrative metrics, sub-scores, and audit rationale. |
-| `GET` | `/api/v1/topics` | Discovered semantic topic clusters with representative c-TF-IDF keywords. |
-| `GET` | `/api/v1/topics/{id}` | Diagnostic topic features (entities, engagement, propagation, burstiness). |
-| `GET` | `/api/v1/messages` | Paginated canonical messages (supports topic, media, platform filters). |
-| `GET` | `/api/v1/messages/{id}` | Full canonical message record by chat-scoped ID (e.g. `telegram:chan:101`). |
-| `GET` | `/api/v1/pipeline/status` | Upstream pipeline execution lifecycle, provenance, and cache status. |
-| `GET` | `/api/v1/pipeline/metrics` | Audit-ready stage latencies, memory footprint, and cache performance. |
-| `WS` | `/api/v1/ws/live` | Persistent bidirectional WebSocket stream broadcasting live messages, priority alert events, and sync statistics. |
-| `GET` | `/api/v1/stream/metrics` | Real-time WebSocket connection count and broadcast throughput metrics. |
-| `GET` | `/api/v1/stream/channels` | Status of all 14 monitored Telegram channels in the auto-join registry. |
-
----
-
-## 10. Running the Analyst Dashboard UI (Milestone 5B)
-
-TRAJECT includes a dedicated, reactive web application built with **Vite, React, TypeScript, and TailwindCSS** designed for operational social intelligence analysis.
-
-### Step-by-Step Frontend Guide
-
-#### 1. Open PowerShell and Navigate to Frontend
-```powershell
-cd D:\Projects\Traject\frontend
-```
-
-#### 2. Install Dependencies
-```powershell
+# Frontend (from repository root):
+cd ..\frontend
 npm install
 ```
 
-#### 3. Start the Development Server
+### 3. Launch the Full Stack
+
+You can launch all services together on Windows using [`backend/scripts/start_full_stack.ps1`](backend/scripts/start_full_stack.ps1), or start each process explicitly:
+
 ```powershell
+# Terminal 1 — FastAPI Backend API (from backend/):
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Terminal 2 — React + Vite UI (from frontend/):
 npm run dev
+
+# Terminal 3 — Standalone Telegram Bot Worker (from backend/, optional):
+python -m app.bot.main
 ```
-The application will launch on **[http://localhost:3000](http://localhost:3000)** (or the port specified by Vite) and automatically proxies API requests to `http://127.0.0.1:8000`.
 
-#### 4. Dashboard Capabilities & Navigation
-- **Overview (`/overview`)**: High-level platform health, live incoming message counter (`TOTAL INGESTED +N new`), Priority Signal Tier breakdown, and corpus sentiment distribution.
-- **Trends (`/trends`)**: Central trend anchors, topic volume curves, and semantic c-TF-IDF keyword distribution.
-- **Emerging Trends (`/emerging-trends`)**: Forward-looking emerging topic forecasts with 24h & 6h horizons, trajectory velocity, and confidence tiers.
-- **Narratives (`/narratives`)**: Prioritized candidate narratives scored via the 4G composite formula (Spread, Coordination, Reach, Friction) with evidence-density indicators.
-- **Communities (`/communities`)**: Channel domain clustering, source co-occurrence, and cross-channel syndication networks.
-- **Propagation (`/propagation`)**: Interactive forward cascade trees and amplifier tracking.
-- **Alerts Triage Queue (`/alerts`)**: Analyst triage queue for elevated/critical narratives with live toast notifications.
-- **Data Explorer (`/explorer`)**: Infinite scrolling table of canonical messages with text search, channel filters, and raw payload modals.
-- **Authentication Routes (`/login`, `/signup`)**: Supabase email and password authentication foundation.
-
-#### 5. Supabase Authentication Foundation (Milestone 9A)
-
-TRAJECT incorporates the official **Supabase Auth** browser client (`@supabase/supabase-js`) providing session management and authentication state tracking:
-
-##### Environment Configuration
-Set public credentials in your `.env` file at the repository root:
-```env
-VITE_SUPABASE_URL=https://your-project-ref.supabase.co
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_publishable_key_here
-```
-> [!IMPORTANT]
-> - Use **ONLY** the public Anon key (`VITE_SUPABASE_ANON_KEY`).
-> - **NEVER** place a Supabase `service_role` key in frontend code or client environment variables.
-> - If credentials are omitted, the application runs in unauthenticated preview mode without fabricating sessions or roles.
-
-##### Security & Authorization Boundary Disclosure
-* **Authentication vs. Authorization**: Milestone 9A establishes **authentication only** (who the user is via Supabase sessions). Authorization (what the user is permitted to do) is **NOT** implemented in this milestone.
-* **No Client-Controlled Roles**: The `role` property in `AuthContext` is strictly `null`. Users cannot self-assign or claim the NTRO Analyst role through frontend state, signup payloads, localStorage, or URL parameters.
-* **Upcoming Milestone 9B**: Milestone 9B will establish the authoritative security boundary via FastAPI backend JWT verification, trusted role extraction, and endpoint-level authorization guards.
+- **Web Application**: `http://localhost:3000`
+- **Swagger / OpenAPI Docs**: `http://127.0.0.1:8000/docs`
+- **Live WebSocket Hub**: `ws://127.0.0.1:8000/api/v1/ws/live`
 
 ---
 
-## 11. Testing & Quality Assurance Architecture
+## 6. CLI Workflows: Ingestion, ML, Lineage & Forecasting
 
-TRAJECT maintains **240 automated backend unit, regression, and contract tests** alongside **14 frontend integration tests**:
+Execute from `backend/` with `.venv` activated:
 
-| Test Module | Tests | Focus Area & Invariants |
-| :--- | :---: | :--- |
-| `test_config.py` | 2 | Deterministic repository root discovery & OS environment variable precedence. |
-| `test_schemas.py` | 8 | 27-field `CanonicalMessage` schema, UTC validation, and chat-scoped ID rules. |
-| `test_telegram_collector.py` | 17 | MTProto payload serialization, entity spans, 2FA masking, and error recovery. |
-| `test_telegram_multi_collector.py` | 18 | Multi-channel collection resilience, isolated failure recovery, and accounting. |
-| `test_telegram_normalizer.py` | 8 | UTF-8 normalization, captions, forwards, replies, and cross-channel IDs. |
-| `test_telegram_replay.py` | 15 | Line-level streaming, malformed line tolerance, and provenance tracking. |
-| `test_telegram_corpus_builder.py` | 6 | Dry-run replay, Parquet generation, and manifest validation. |
-| `test_parquet_storage.py` | 15 | Columnar Parquet persistence, Snappy compression, and Arrow round-trips. |
-| `test_data_quality.py` | 19 | Temporal order, first-occurrence deduplication, and quality audit JSON reports. |
-| `test_ml_dataset.py` | 15 | Parquet ML loader, `LanguageAwareMLTextRecord` preparation, and dataset inspection. |
-| `test_ml_language.py` | 8 | Multilingual detection (`langdetect`), confidence thresholding, unknown fallback. |
-| `test_ml_normalization.py` | 8 | Social-safe Unicode NFC normalization, preserving URLs, hashtags, and emojis. |
-| `test_sentiment_metrics.py` | 8 | English sentiment baseline (RoBERTa), confusion matrix, and macro F1 metrics. |
-| `test_sentiment_multilingual.py` | 5 | Multilingual XLM-RoBERTa sentiment evaluation and model recommendation routing. |
-| `test_topics.py` | 9 | Sentence embeddings, HDBSCAN clustering, c-TF-IDF keywords, and centroids. |
-| `test_topic_features.py` | 15 | 4F Feature vectors: entities, engagement, observed forwarding, and burstiness. |
-| `test_narratives.py` | 10 | 4G Narrative candidate formation, Priority Signal Score, and evidence tiers. |
-| `test_ml_cache.py` | 8 | Deterministic SQLite inference caching, cache-key semantics, and hit rates. |
-| `test_ml_performance.py` | 4 | Cold-start vs warm inference benchmarks, memory telemetry, and parity checks. |
-| `test_ml_pipeline.py` | 6 | End-to-end orchestrator execution, analytics artifact serialization, and reuse. |
-| `test_api_*.py` | 20 | Milestone 5A Backend Analytics API: health, overview, narratives, topics, messages, pipeline. |
-| `test_websocket_stream.py` | 5 | Phase E WebSocket connection, live message broadcasting, and alert triggers. |
-| `test_6f_temporal_evolution.py` | 6 | Multi-snapshot lineage evolution ($A \rightarrow B$), Jaccard metrics, and cryptographic integrity. |
-| **Total Backend Tests** | **240** | **100% Offline, Mocked, Deterministic Test Suite (Passing)** |
-| **Total Frontend Tests** | **14** | **Component rendering, route navigation, and hook tests (Passing)** |
+### Multi-Platform Ingestion & Storage
+```powershell
+# Collect live Telegram messages from a public channel:
+python -m app.collectors.telegram.collector --channel "@warmonitors" --limit 50
+
+# Collect Discord or Meta Threads posts:
+python -m app.collectors.discord.collector --channel <channel_id> --limit 50
+python -m app.collectors.threads.collector --user me --limit 50
+
+# Replay immutable raw JSONL files offline (zero network calls):
+python -m app.replay.telegram_jsonl --input ../data/raw/telegram
+python -m app.replay.discord_jsonl --input ../data/raw/discord
+python -m app.replay.threads_jsonl --input ../data/raw/threads
+
+# Validate data quality, deduplicate on canonical_id, and build Snappy Parquet + .quality.json:
+python -m app.storage.parquet --input ../data/raw/telegram --output ../data/processed/telegram/telegram_messages.parquet --overwrite
+```
+
+### ML Pipeline, Temporal Lineage & Forecasting Scripts
+```powershell
+# 1. Generate full 4A–4H analytics artifact from Parquet:
+python -m app.ml.pipeline.orchestrator --parquet ../data/processed/telegram/telegram_messages.parquet --output ../data/processed/telegram/telegram-analytics-artifact.json --overwrite
+
+# Or run with synthetic 16-record test fixture:
+python -m app.ml.pipeline.orchestrator --fixture tests/fixtures/features/synthetic_enrichment_fixture.jsonl
+
+# 2. Create immutable snapshot, update temporal lineage, backtest & generate 24h forecasts:
+python scripts/generate_analytics_snapshot.py
+python scripts/update_temporal_lineage.py
+python scripts/run_milestone_8c_backtest.py
+python scripts/run_milestone_8d_forecast.py
+
+# 3. CPU Inference batch-size benchmark:
+python -m app.ml.pipeline.benchmark
+```
+
+---
+
+## 7. Backend API Architecture & Security Boundaries (`/api/v1`)
+
+All endpoints return standardized `ErrorEnvelope` responses (`error.code`, `error.message`, `error.details`, `error.timestamp_utc`) and are organized across **11 router modules** under `/api/v1`:
+
+| Access Tier | Method & Endpoint | Purpose |
+| :--- | :--- | :--- |
+| **Sanitized Public Portal** | `GET /api/v1/public/trends`, `GET /api/v1/public/trends/{topic_id}`, `GET /api/v1/public/forecasting/emerging-trends` | Sanitized public trends and forecasts stripping raw messages, author/channel identities, cluster internals, and coordination signals. |
+| **Core Health & Open Cluster Metadata** | `GET /api/v1/health`, `GET /api/v1/pipeline/status`, `GET /api/v1/temporal/status`, `GET /api/v1/trends`, `/trends/{trend_id}`, `/trends/{trend_id}/graph`, `/trends/{trend_id}/sentiment`, `/topics/*`, `GET /api/v1/forecasting/emerging-trends`, `/forecasting/status` | System readiness, semantic trend/topic browsing, relationship topology graphs, sentiment series, and emerging trend rankings. |
+| **NTRO Protected (`require_ntro_analyst`)** | `GET /api/v1/analytics` (`/analytics/overview`), `GET /api/v1/narratives`, `/narratives/{id}`, `/narratives/{id}/sentiment`, `GET /api/v1/messages`, `/messages/{id}`, `POST /api/v1/messages/triage`, `GET /api/v1/pipeline/metrics`, `GET /api/v1/temporal/snapshots`, `/temporal/narratives*`, `GET /api/v1/stream/channels`, `POST /api/v1/stream/simulate` | Institutional telemetry requiring a verified Supabase JWT with `app_metadata.role` (`ntro_analyst` / `ntro` / `analyst`), whitelisted `NTRO_ANALYST_EMAILS`, or trusted `X-Internal-Service-Key`. Client `user_metadata` is strictly rejected. |
+| **Role-Aware WebSocket** | `WS /api/v1/ws/live` | Duplex stream accepting `?token=<jwt>` or `X-Internal-Service-Key` / `?service_key=`; priority alerts are restricted to verified analyst connections. |
+
+---
+
+## 8. Dual-Persona Frontend & Telegram Bot
+
+### Frontend Routes (`http://localhost:3000`)
+Built with **React 18.3**, **TypeScript 5.7**, **Vite 6.0**, **Tailwind CSS 3.4**, **Three.js**, **Apache ECharts**, and **`@xyflow/react`**:
+- **Public Persona (`PublicShell`)**:
+  - `/`, `/home`, `/landing`: Interactive Three.js 3D Earth Globe with animated coordinate beacons and live conversation callouts.
+  - `/trends`, `/trends/:id`: Public topic catalog with pagination, compact `Headlines Only` toggle, keyword breakdown, and volume curves (without internal narrative/channel intelligence).
+  - `/emerging-trends`: Sanitized 24h/6h predictive emergence rankings.
+  - `/login`, `/signup`, `/unauthorized`: Supabase authentication views.
+- **NTRO Analyst Console (`ProtectedRoute` + `NtroShell`, `/console/*`)**:
+  - `/console/overview`: Live corpus KPIs (`10,444+` posts, `331` trends, `712` narratives), priority breakdown, sentiment donut, and multi-trend **Trend Orbit** carousel (`#1/10–#10/10`).
+  - `/console/trends` & `/console/trends/:id`: Hierarchical multi-narrative trend explorer with **`View all N narratives`** branching (`Story #` + stance badges).
+  - `/console/narratives` & `/console/narratives/:id`: Ranked multi-perspective story triage, 4G sub-score radar, sentiment breakdown, and sibling angle links.
+  - `/console/communities` & `/console/communities/:id`: Domain channel cohorts (`telegram_sources.json` + resolved IDs) and cross-channel overlap graphs.
+  - `/console/propagation`: Dual-mode **Flow Graph** (`@xyflow/react`) and paginated **Cascade List** showing origin channels → topic → promoted stories → amplification channels.
+  - `/console/alerts`: Live alert triage queue with WebSocket toast alerts.
+  - `/console/explorer`: Paginated raw/canonical message inspector with search and payload modals.
+  - `/console/settings` & `/console/emerging-trends`: Kinetic metrics, thresholds, and runtime configuration.
+
+### Standalone Telegram Bot (`backend/app/bot/`)
+Powered by **Aiogram 3.x** (`python -m app.bot.main`), subscribing to `/api/v1/ws/live` and authenticating to backend REST routes via `X-Internal-Service-Key`:
+- **Commands**: `/start`, `/help`, `/status`, `/narratives [tier]`, `/trends`, `/forecast`, `/channels`, `/search <query>`
+- **Forward-to-Triage (`triage.py`)**: Forwarding any Telegram message to the bot invokes `POST /api/v1/messages/triage`, returning language ID, RoBERTa sentiment polarity, cosine narrative centroid alignment, and uncredited syndication flags.
+
+---
+
+## 9. Testing & Quality Assurance
+
+Run the offline verification suites (zero external network calls required):
 
 ```powershell
-# Run full backend test suite:
-cd backend
-pytest -q
+# Backend test collection & suite (from backend/):
+.\.venv\Scripts\python.exe -m pytest --collect-only -q   # 424 tests across 54 files
+.\.venv\Scripts\python.exe -m pytest -q
 
-# Run frontend tests:
-cd ../frontend
-npm run test
+# Frontend production typecheck/build & integration/security suite (from frontend/):
+npm run build
+npm test                                                 # 46 tests across 4 files
 ```
 
----
-
-## 12. Security & Privacy Considerations
-
-* **Secrets Management**: `.env` and `.env*.local` are strictly ignored by Git. API hashes, tokens, and session keys must never be committed.
-* **No Hardcoded Credentials**: All components access configuration through `app.core.config.get_settings()` or environment variables. Zero credentials exist in the codebase.
-* **Session Integrity**: Telegram MTProto session files (`*.session`, `*.session-journal`) contain authenticated encryption keys and are excluded by `.gitignore`.
-* **Masked Sensitive Attributes**: The `TelegramCredentials` container masks `api_id`, `api_hash`, and `phone` across string formatting and logging.
-* **Non-Blocking Flood Protection**: The live collector employs randomized jitter (5–8s) during channel joins to strictly adhere to Telegram anti-spam thresholds.
+- **Backend (`54` modules, `424` collected tests)**: Covers schemas, Telegram/Discord/Threads collectors & replayers, Parquet storage, data quality, dataset/language/sentiment/topic/feature/narrative modules, viewpoint branching, temporal kinetics & lineage, 8C–8E forecasting, REST APIs, WebSocket streaming, Telegram Bot (`test_telegram_bot.py`), JWT verification (`test_backend_auth_9b.py`), and data segregation (`test_data_segregation_9c.py`).
+- **Frontend (`4` suites, `46` tests via `node --test tests/*.test.js`)**: `authFoundation.test.js` (`8` tests), `dualPersonaRouting.test.js` (`6` tests), `forecastingFrontend.test.js` (`13` tests), and `telemetryIntegration.test.js` (`19` tests verifying semantic guardrails, no client-side score math, channel link helpers, and statement formatting).
 
 ---
 
-## 13. Development Principles
+## 10. Authoritative Documentation Map
 
-1. **Build from Real Data**: Design schemas and normalizers against actual platform payloads, not theoretical assumptions.
-2. **Preserve Raw Data First**: Always persist raw, immutable responses to allow offline replaying and schema iteration.
-3. **Single Canonical Contract**: All platforms must normalize into a shared data model. Never create platform-specific ML pipelines.
-4. **Reproducible Pipelines**: Ensure every normalized record maintains a `raw_reference` linking it back to source raw files.
-5. **Test Before Architecture Expansion**: Prove collection and normalization before adding databases, queues, or distributed workers.
-6. **Zero Hardcoded Secrets**: Treat credentials, session files, and access tokens as strictly sensitive.
-7. **Honest Documentation**: Document only what is implemented; clearly distinguish active functionality from future roadmap milestones.
+- **Flagship Reference**: [`complete_technical_guide.md`](complete_technical_guide.md) → [`docs/COMPLETE_TECHNICAL_GUIDE.md`](docs/COMPLETE_TECHNICAL_GUIDE.md)
+- **Subsystem READMEs**: [`backend/README.md`](backend/README.md), [`frontend/README.md`](frontend/README.md), [`frontend/docs/api-contract.md`](frontend/docs/api-contract.md), [`discord/README.md`](backend/app/collectors/discord/README.md), [`threads/README.md`](backend/app/collectors/threads/README.md)
+- **Engineering Deep-Dives & Audits**:
+  - [`docs/TRAJECT_COMPLETE_TECHNICAL_DEEP_DIVE.md`](docs/TRAJECT_COMPLETE_TECHNICAL_DEEP_DIVE.md) & [`docs/TRAJECT_MODEL_ACCURACY_DATASET_AND_SCALING_BENCHMARKS.md`](docs/TRAJECT_MODEL_ACCURACY_DATASET_AND_SCALING_BENCHMARKS.md)
+  - Milestone Audits: [`5A Spec`](docs/MILESTONE_5A_BACKEND_ANALYTICS_API_SPEC.md), [`5A Audit`](docs/MILESTONE_5A_BACKEND_ANALYTICS_API_AUDIT.md), [`5B Integration`](docs/MILESTONE_5B_FRONTEND_INTEGRATION_AUDIT.md), [`5B Acceptance`](docs/MILESTONE_5B_FINAL_ACCEPTANCE_AUDIT.md), [`6A`](docs/MILESTONE_6A_MULTI_CHANNEL_TELEGRAM_AUDIT.md), [`6B`](docs/MILESTONE_6B_REAL_TELEGRAM_CORPUS_AUDIT.md), [`6C`](docs/MILESTONE_6C_NARRATIVE_QUALITY_AUDIT.md), [`6D`](docs/MILESTONE_6D_INCREMENTAL_COLLECTION_AUDIT.md), [`6E`](docs/MILESTONE_6E_TEMPORAL_LINEAGE_OPERATIONAL_AUDIT.md), [`6F`](docs/MILESTONE_6F_REAL_TEMPORAL_EVOLUTION_AUDIT.md), [`7 Viewpoints`](docs/MILESTONE_7_MULTI_PERSPECTIVE_NARRATIVE_AUDIT.md), [`7A Streaming`](docs/MILESTONE_7A_REALTIME_STREAMING_AND_OPERATIONAL_AUDIT.md), [`8D.1 Strategy`](docs/milestones/8D1_FORECASTING_STRATEGY.md), [`8E Backend`](docs/milestones/8E_FORECASTING_PRODUCTION_BACKEND.md), [`8F Frontend`](docs/milestones/8F_EMERGING_TRENDS_FRONTEND.md), and [`9A–9G Auth & Dual-Persona Architecture`](docs/MILESTONE_9_AUTH_AND_DUAL_PERSONA_ARCHITECTURE.md).
 
 ---
 
-## 14. Project Roadmap
+## 11. Project Roadmap
 
-### Completed Milestones
-- [x] **Milestone 1**: Repository foundation and clean monorepo structure
-- [x] **Milestone 2**: Unified `CanonicalMessage` schema (Pydantic v2) and Telegram collector/normalizer
-- [x] **Milestone 3A**: Streaming offline raw JSONL replay and validation engine
-- [x] **Milestone 3B**: Durable analytical Parquet storage with typed 27-field Arrow schema
-- [x] **Milestone 3C**: Data quality checks, deterministic deduplication (`canonical_id`), and paired quality reports
-- [x] **Milestone 4A**: ML dataset loader, `MLTextRecord` preparation, and dataset inspection statistics
-- [x] **Milestone 4B**: Multilingual language identification and social-safe text normalization
-- [x] **Milestone 4C**: Pretrained English sentiment baseline (RoBERTa) and evaluation metrics
-- [x] **Milestone 4D**: Multilingual sentiment adapter (XLM-RoBERTa) and per-language evaluation
-- [x] **Milestone 4E**: Sentence embeddings (`MiniLM-L12-v2`), HDBSCAN topic discovery, and c-TF-IDF keywords
-- [x] **Milestone 4F**: Deterministic feature enrichment (social/gazetteer entities, engagement, propagation, burstiness)
-- [x] **Milestone 4G**: Narrative candidate formation, bounded Priority Signal Scoring, and evidence-density heuristics
-- [x] **Milestone 4H**: Production ML pipeline orchestration, singleton model lifecycle, SQLite inference cache, and batch benchmarking
-- [x] **Milestone 5A**: Backend Analytics API implementation (FastAPI serving precomputed analytics, 10 typed endpoints, sub-2ms latencies)
-- [x] **Milestone 5B**: Interactive Analyst Web Dashboard (Vite + React frontend with live telemetry & telemetry charts)
-- [x] **Milestone 6A–6F**: Multi-channel corpus expansion (14 channels), narrative quality audit, incremental dynamic watermarking, and temporal narrative lineage tracking ($A \rightarrow B$)
-- [x] **Milestone 7A**: Real-Time MTProto streaming, Staggered Auto-Join Worker, WebSocket live pub/sub gateway (`/api/v1/ws/live`), and reactive UI counter synchronization
-- [x] **Milestone 8A–8F**: Emerging Trend Forecasting engine, `volume_velocity_hybrid` strategy, 24h/6h horizons, and production API & UI integration
-- [x] **Milestone 9A**: Supabase Authentication Foundation (`@supabase/supabase-js`, `AuthContext`, session hydration, login/signup routes, unauthenticated preview fallback)
-- [x] **Milestone 9B**: Backend JWT Verification & Role Authorization (`PyJWT[crypto]`, JWKS / HMAC cryptographic token verification, trusted `app_metadata` role extraction, `public_user` vs `ntro_analyst` endpoint guards, attack regression testing)
+### Completed Milestones (`1–9G`)
+- [x] **Milestones 1–3C**: Core 27-field `CanonicalMessage`, Telethon MTProto collector, Discord/Threads collectors, offline JSONL replay, Snappy Parquet lakehouse, quality validation & deduplication.
+- [x] **Milestones 4A–4H**: Language ID, NFC text prep, RoBERTa/XLM-RoBERTa sentiment, MiniLM-L12-v2 + HDBSCAN + c-TF-IDF topic discovery, 4F enrichment, frozen 4G Priority Signal Scoring, singleton lifecycle & SQLite inference caching.
+- [x] **Milestones 5A–5B**: FastAPI analytics serving (`/api/v1`) and reactive React/TypeScript analyst workstation.
+- [x] **Milestones 6A–6F**: Multi-channel registry (expanded to 70 channels across 9 domains), quality evidence auditing, monotonic incremental checkpointing, and cross-snapshot bipartite Jaccard lineage tracking.
+- [x] **Milestones 7 & 7A**: Multi-perspective viewpoint branching ($1\text{ Trend} \rightarrow 1..N\text{ Narratives}$), real-time MTProto push ingestion, 5–8s jitter auto-join, WebSocket pub/sub hub, and standalone Aiogram `3.x` Telegram Bot.
+- [x] **Milestones 8A–8F**: Engagement observation tracking, temporal kinetics, causal 6-cutoff walk-forward backtest, frozen 50/50 Volume+Velocity Hybrid forecasting backend, and Emerging Trends UI.
+- [x] **Milestones 9A–9G**: Supabase auth foundation, cryptographic JWKS/HS256 JWT verification & RBAC (`public_user` vs `ntro_analyst` + `X-Internal-Service-Key`), dual-shell route segregation (`/public/*` & `/console/*`), 3D Three.js interactive Globe, and human-readable narrative presentation.
 
-### Future Scope
-- [ ] **Milestone 9C**: Public vs NTRO Data Segregation & Dual-Shell Architecture (`/console/*` NTRO Analyst vs. `/public/*` Trends & Forecasting Consumer)
-- [ ] **Milestone 10**: Cross-platform collectors: **X (Twitter)**, Reddit, and YouTube
-- [ ] **Milestone 11**: Cross-platform information cascade graph and influence propagation analysis (NetworkX / Neo4j)
+### Future Scope (`Milestone 10+`)
+- [ ] **Additional Platform Collectors**: Native **X (Twitter)**, **Reddit**, **YouTube**, **Instagram**, and **Facebook** collectors normalizing into `CanonicalMessage`.
+- [ ] **1M+ Horizontal Scale**: Kafka/Redpanda ingestion stream, partitioned Parquet + DuckDB pushdown, Qdrant/Milvus ANN index, PostgreSQL/TimescaleDB + Redis cache, and GPU ONNX/Triton inference workers.
+- [ ] **Cross-Platform Cascade Graphs**: Persistent Neo4j entity & amplification graph across heterogeneous social platforms.
 
 ---
 
-## 15. License
+## 12. License
 
-This project is licensed under the **MIT License**. See [`LICENSE`](LICENSE) for details.
-
+Distributed under the MIT License (see [`backend/pyproject.toml`](backend/pyproject.toml)).

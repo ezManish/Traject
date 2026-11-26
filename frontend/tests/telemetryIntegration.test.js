@@ -17,7 +17,11 @@ import {
 
 import { telemetryApi } from '../src/services/telemetryApi.ts';
 import { apiClient, ApiError } from '../src/services/apiClient.ts';
-import { getNarrativeDisplayName } from '../src/utils/narrativeIdentity.ts';
+import {
+  getNarrativeDisplayName,
+  formatStatementCard,
+  resolveAppRoute,
+} from '../src/utils/narrativeIdentity.ts';
 import {
   resolveTelegramMessageUrl,
   resolveTelegramChannelUrl,
@@ -374,6 +378,43 @@ test('17. Topology Graph: resolveTelegramMessageUrl accurately constructs direct
   // Test case E: Channel URL resolution
   const channelUrl = resolveTelegramChannelUrl('1241816060');
   assert.equal(channelUrl, 'https://t.me/bnonews');
+});
+
+test('18. Statement formatter eliminates keyword bags, robotic Discourse titles, and sentence duplication', () => {
+  const narCard = formatStatementCard({
+    rawTitle: 'Geopwatch—Breaking Fraud Discourse',
+    claim: '[breaking, #fraud] breaking, fraud, papercut, cyber, pierluigi',
+    summary: 'Recently patched PaperCut zero-days used in data theft attacks. Emergency patch released.',
+    kind: 'narrative',
+  });
+  assert.equal(narCard.headline, 'Recently patched PaperCut zero-days used in data theft attacks');
+  assert.equal(narCard.detail, 'Emergency patch released.');
+
+  // Single-sentence summary should not repeat itself in detail
+  const singleSentence = formatStatementCard({
+    rawTitle: 'breaking, fraud, papercut, cyber, pierluigi',
+    summary: 'PaperCut zero-day is under active exploitation.',
+    kind: 'narrative',
+  });
+  assert.equal(singleSentence.headline, 'PaperCut zero-day is under active exploitation');
+  assert.equal(singleSentence.detail, null);
+
+  // Emerging keyword fallback creates natural statement
+  const emergingFallback = formatStatementCard({
+    rawTitle: 'Pwatch – Astronaut Lovell Discourse',
+    keywords: ['astronaut', 'lovell', 'h5n1'],
+    phase: 'GROWING',
+    kind: 'emerging',
+  });
+  assert.equal(emergingFallback.headline, 'Rising conversation about Astronaut, Lovell & H5n1');
+});
+
+test('19. resolveAppRoute preserves /console prefix when navigating inside NTRO Console', () => {
+  assert.equal(resolveAppRoute('/trends/trend_043', '/console/trends'), '/console/trends/trend_043');
+  assert.equal(resolveAppRoute('/narratives/narrative_000', '/console/trends'), '/console/narratives/narrative_000');
+  assert.equal(resolveAppRoute('/explorer?topic_id=topic_043', '/console/trends/trend_043'), '/console/explorer?topic_id=topic_043');
+  assert.equal(resolveAppRoute('/trends/trend_043', '/trends'), '/trends/trend_043');
+  assert.equal(resolveAppRoute('/console/trends/trend_043', '/console/trends'), '/console/trends/trend_043');
 });
 
 

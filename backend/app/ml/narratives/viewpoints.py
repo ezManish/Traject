@@ -64,6 +64,76 @@ class ViewpointCluster:
     evidence_strength: float = 0.0
     is_dominant: bool = False
     rank: int = 1
+    perspective_label: str | None = None
+
+
+CHANNEL_COMMUNITY_GROUPS: dict[str, tuple[str, str]] = {
+    # Cybersecurity
+    "1323386230": ("cybersecurity", "Cyber Threat Intelligence"),
+    "1129491012": ("cybersecurity", "Cyber Threat Intelligence"),
+    "1009650918": ("cybersecurity", "Cyber Threat Intelligence"),
+    "1597138777": ("cybersecurity", "Cyber Threat Intelligence"),
+    "1397113649": ("cybersecurity", "Cyber Threat Intelligence"),
+    "1094744974": ("cybersecurity", "Cyber Threat Intelligence"),
+    "1020923877": ("cybersecurity", "Cyber Threat Intelligence"),
+    "1158793129": ("cybersecurity", "Cyber Threat Intelligence"),
+    # Conflict & Tactical OSINT
+    "1007109764": ("conflict", "Conflict & Tactical OSINT"),
+    "1633659700": ("conflict", "Conflict & Tactical OSINT"),
+    "1659203053": ("conflict", "Conflict & Tactical OSINT"),
+    "1283201591": ("conflict", "Conflict & Tactical OSINT"),
+    "1894359082": ("conflict", "Conflict & Tactical OSINT"),
+    # Geopolitics & Strategic Monitoring
+    "2117353956": ("geopolitics", "Geopolitics & Strategic Watch"),
+    "1625429257": ("geopolitics", "Geopolitics & Strategic Watch"),
+    "1411852291": ("geopolitics", "Geopolitics & Strategic Watch"),
+    "2006131201": ("geopolitics", "Geopolitics & Strategic Watch"),
+    "1179270258": ("geopolitics", "Geopolitics & Strategic Watch"),
+    # National Defence & Regional Affairs
+    "2126482678": ("india_defence", "Defence & Regional Affairs"),
+    "1888348357": ("india_defence", "Defence & Regional Affairs"),
+    "1261284679": ("india_defence", "Defence & Regional Affairs"),
+    "1133363979": ("india_defence", "Defence & Regional Affairs"),
+    "1374600389": ("india_defence", "Defence & Regional Affairs"),
+    "1767038528": ("india_defence", "Defence & Regional Affairs"),
+    "1218611061": ("india_defence", "Defence & Regional Affairs"),
+    # Global Breaking Wire
+    "1241816060": ("general_news", "Global Breaking News"),
+    "1317428262": ("general_news", "Global Breaking News"),
+    "1011047399": ("general_news", "Global Breaking News"),
+    "1452037375": ("general_news", "Global Breaking News"),
+    "1577155529": ("general_news", "Global Breaking News"),
+    "1508539275": ("general_news", "Global Breaking News"),
+    "2897476578": ("general_news", "Global Breaking News"),
+    "1802807592": ("general_news", "Global Breaking News"),
+    "1208759979": ("general_news", "Global Breaking News"),
+    "1640086866": ("general_news", "Global Breaking News"),
+    "1395859122": ("general_news", "Global Breaking News"),
+    "1252754045": ("general_news", "Global Breaking News"),
+    # Markets, Crypto & Technology
+    "1097988869": ("markets_tech", "Markets & Technology"),
+    "1277327948": ("markets_tech", "Markets & Technology"),
+    "1291324441": ("markets_tech", "Markets & Technology"),
+    "1433580056": ("markets_tech", "Markets & Technology"),
+    "1330148120": ("markets_tech", "Markets & Technology"),
+    "1213817086": ("markets_tech", "Markets & Technology"),
+    "1345563500": ("markets_tech", "Markets & Technology"),
+    "1096581370": ("markets_tech", "Markets & Technology"),
+    "1239146675": ("markets_tech", "Markets & Technology"),
+    "1269284387": ("markets_tech", "Markets & Technology"),
+    "1026239413": ("markets_tech", "Markets & Technology"),
+    "1309924870": ("markets_tech", "Markets & Technology"),
+    "1139345084": ("markets_tech", "Markets & Technology"),
+    "1131189982": ("markets_tech", "Markets & Technology"),
+}
+
+
+def _resolve_community_group(msg: CanonicalMessage) -> tuple[str, str]:
+    aid = str(getattr(msg, "author_id", "") or "").strip()
+    if aid in CHANNEL_COMMUNITY_GROUPS:
+        return CHANNEL_COMMUNITY_GROUPS[aid]
+    title = getattr(msg, "channel_title", None) or aid or "general"
+    return (f"author:{aid}", str(title))
 
 
 def _extract_lexical_tokens(text: str) -> set[str]:
@@ -241,24 +311,70 @@ def discover_trend_viewpoints(
     for ev in ev_list:
         stance_groups[ev.inferred_stance].append(ev)
 
-    # 3. Build viewpoint clusters from non-empty stance partitions
+    # 3. Build viewpoint clusters from non-empty stance partitions, sub-branching broad multi-community discussions
     raw_clusters: list[ViewpointCluster] = []
     for stance, items in stance_groups.items():
         if not items:
             continue
-        c = ViewpointCluster(
-            stance=stance,
-            messages=[ev.message for ev in items],
-            evidence_items=items,
-        )
-        c.evidence_strength = compute_narrative_evidence_strength(
-            cluster=c,
-            total_trend_messages=total_msgs,
-            total_trend_reactions=total_rx,
-            total_trend_views=total_views,
-            total_trend_channels=total_channels,
-        )
-        raw_clusters.append(c)
+
+        # When a single stance spans >= 8 messages across multiple communities/channels, extract per-community discussions
+        sub_clusters_emitted = False
+        if len(items) >= 8:
+            distinct_authors = {ev.message.author_id for ev in items if ev.message.author_id}
+            if len(distinct_authors) >= 2:
+                comm_buckets: dict[str, tuple[str, list[MessageEvidence]]] = {}
+                for ev in items:
+                    gkey, glabel = _resolve_community_group(ev.message)
+                    if gkey not in comm_buckets:
+                        comm_buckets[gkey] = (glabel, [])
+                    comm_buckets[gkey][1].append(ev)
+
+                # Qualifying community discussions: >= 4 messages
+                qualifying = [
+                    (gkey, glabel, grp_items)
+                    for gkey, (glabel, grp_items) in comm_buckets.items()
+                    if len(grp_items) >= 4
+                ]
+                if len(qualifying) >= 2:
+                    qualifying.sort(key=lambda x: len(x[2]), reverse=True)
+                    qualifying = qualifying[:4]
+                    kept_keys = {q[0] for q in qualifying}
+                    # Fold smaller tail items into the dominant community discussion
+                    for gkey, (_, tail_items) in comm_buckets.items():
+                        if gkey not in kept_keys:
+                            qualifying[0][2].extend(tail_items)
+
+                    for _, glabel, grp_items in qualifying:
+                        c = ViewpointCluster(
+                            stance=stance,
+                            messages=[ev.message for ev in grp_items],
+                            evidence_items=grp_items,
+                            perspective_label=glabel,
+                        )
+                        c.evidence_strength = compute_narrative_evidence_strength(
+                            cluster=c,
+                            total_trend_messages=total_msgs,
+                            total_trend_reactions=total_rx,
+                            total_trend_views=total_views,
+                            total_trend_channels=total_channels,
+                        )
+                        raw_clusters.append(c)
+                    sub_clusters_emitted = True
+
+        if not sub_clusters_emitted:
+            c = ViewpointCluster(
+                stance=stance,
+                messages=[ev.message for ev in items],
+                evidence_items=items,
+            )
+            c.evidence_strength = compute_narrative_evidence_strength(
+                cluster=c,
+                total_trend_messages=total_msgs,
+                total_trend_reactions=total_rx,
+                total_trend_views=total_views,
+                total_trend_channels=total_channels,
+            )
+            raw_clusters.append(c)
 
     if not raw_clusters:
         # Fallback cluster if everything was empty
@@ -290,11 +406,12 @@ def discover_trend_viewpoints(
         # Condition 1: Minimum message support (>= 2 messages OR >= 2 verified channels)
         has_min_support = (cand_msgs >= 2) or (cand_channels >= 2)
 
-        # Condition 2: Minimum relative evidence strength (>= 15% of trend's evidence or >= 0.15)
-        has_min_strength = candidate.evidence_strength >= 0.15
+        # Condition 2: Minimum relative evidence strength (>= 0.12 for community discussions, >= 0.15 otherwise)
+        min_strength = 0.12 if candidate.perspective_label else 0.15
+        has_min_strength = candidate.evidence_strength >= min_strength
 
         # Suppress weak outliers/noise
-        if has_min_support and has_min_strength:
+        if has_min_support and has_min_strength and len(promoted_clusters) < 4:
             candidate.is_dominant = False
             candidate.rank = len(promoted_clusters) + 1
             promoted_clusters.append(candidate)

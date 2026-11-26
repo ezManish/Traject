@@ -19,6 +19,7 @@ class BotSettings:
     backend_ws_url: str
     dashboard_web_url: str
     repo_root: Path
+    internal_service_key: str | None = None
 
     @classmethod
     def from_env(cls) -> Self:
@@ -40,6 +41,7 @@ class BotSettings:
         web_url = os.getenv(
             "DASHBOARD_WEB_URL", os.getenv("VITE_APP_URL", "http://localhost:3000")
         ).rstrip("/")
+        internal_key = os.getenv("INTERNAL_SERVICE_KEY", "").strip() or None
 
         root = find_repo_root()
 
@@ -50,6 +52,7 @@ class BotSettings:
             backend_ws_url=ws_url,
             dashboard_web_url=web_url,
             repo_root=root,
+            internal_service_key=internal_key,
         )
 
     @property

@@ -9,6 +9,7 @@ import {
 import { PageHeader } from '../../layout/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { Pagination } from '../../components/ui/Pagination';
 import { AlertRow } from '../../components/alerts/AlertRow';
 import { AlertFilterBar } from '../../components/alerts/AlertFilterBar';
 import { AnimatedNumber } from '../../components/ui/AnimatedNumber';
@@ -23,6 +24,8 @@ export const AlertsPage: React.FC = () => {
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const ALERTS_PAGE_SIZE = 20;
 
   // Filters: default to 'open' so analysts focus on action-required alerts first
   const [filterState, setFilterState] = useState<AlertFilterState>({
@@ -82,6 +85,7 @@ export const AlertsPage: React.FC = () => {
   // Filter updates
   const handleFilterChange = (updates: Partial<AlertFilterState>) => {
     setFilterState((prev) => ({ ...prev, ...updates }));
+    setCurrentPage(1);
   };
 
   // Status toggle handler
@@ -142,6 +146,17 @@ export const AlertsPage: React.FC = () => {
     return filteredAlerts.filter((a) => a.status === 'open').length;
   }, [filteredAlerts]);
 
+  const highSeverityCount = useMemo(() => {
+    return alerts.filter((a) => a.severity === 'critical' || a.severity === 'high').length;
+  }, [alerts]);
+
+  const totalAlertPages = Math.max(1, Math.ceil(filteredAlerts.length / ALERTS_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalAlertPages);
+  const pagedAlerts = useMemo(() => {
+    const start = (safePage - 1) * ALERTS_PAGE_SIZE;
+    return filteredAlerts.slice(start, start + ALERTS_PAGE_SIZE);
+  }, [filteredAlerts, safePage]);
+
   // Batch acknowledge handler
   const handleAcknowledgeAllFiltered = () => {
     const openIds = filteredAlerts.filter((a) => a.status === 'open').map((a) => a.id);
@@ -177,25 +192,25 @@ export const AlertsPage: React.FC = () => {
         animate="animate"
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
       >
-        {/* Metric 1: Total Alerts */}
+        {/* Metric 1: High-Priority Escalations */}
         <motion.div
           variants={kpiCardEnter}
           className="card-interactive rounded-[26px] p-6 bg-white/95 dark:bg-[#181C22]/95 backdrop-blur-md border border-slate-200/80 dark:border-[#2B323D] shadow-xs hover:border-amber-400/70 dark:hover:border-amber-500/40 hover:shadow-md flex flex-col justify-between"
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-[#8591A5] uppercase tracking-wider font-mono">
-              Total Alerts
+              Urgent &amp; High Alerts
             </span>
-            <div className="w-11 h-11 rounded-[16px] bg-slate-100 dark:bg-[#222832] border border-slate-200/80 dark:border-[#2F3746] flex items-center justify-center text-[#111727] dark:text-slate-200">
+            <div className="w-11 h-11 rounded-[16px] bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/40 flex items-center justify-center text-amber-600 dark:text-amber-400">
               <Bell className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-4">
             <div className="text-[28px] font-bold text-[#111727] dark:text-slate-100 font-mono tracking-tight leading-none">
-              {isLoading ? '...' : <AnimatedNumber value={stats.total} />}
+              {isLoading ? '...' : <AnimatedNumber value={highSeverityCount} />}
             </div>
             <span className="text-[11px] text-[#8591A5] dark:text-slate-400 font-medium mt-1.5 block">
-              Synthesized active triggers
+              Requiring closer review
             </span>
           </div>
         </motion.div>
@@ -328,15 +343,27 @@ export const AlertsPage: React.FC = () => {
           )}
         </div>
       ) : (
-        <div className="space-y-4">
-          {filteredAlerts.map((alert) => (
-            <AlertRow
-              key={alert.id}
-              alert={alert}
-              onStatusChange={handleStatusChange}
+        <>
+          <div className="space-y-4">
+            {pagedAlerts.map((alert) => (
+              <AlertRow
+                key={alert.id}
+                alert={alert}
+                onStatusChange={handleStatusChange}
+              />
+            ))}
+          </div>
+          {totalAlertPages > 1 && (
+            <Pagination
+              page={safePage}
+              totalPages={totalAlertPages}
+              totalItems={filteredAlerts.length}
+              pageSize={ALERTS_PAGE_SIZE}
+              itemLabel="alerts"
+              onPageChange={setCurrentPage}
             />
-          ))}
-        </div>
+          )}
+        </>
       )}
     </div>
   );

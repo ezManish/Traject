@@ -217,10 +217,6 @@ async def handle_trends(message: Message) -> None:
     except Exception as exc:
         logger.error("Error fetching emerging trends: %s", exc)
         await message.answer(f"⚠️ Error retrieving emerging trends: <code>{exc}</code>", parse_mode="HTML")
-        await message.answer("\n".join(lines), parse_mode="HTML", reply_markup=markup)
-    except Exception as exc:
-        logger.error("Error fetching emerging trends: %s", exc)
-        await message.answer(f"⚠️ Error retrieving emerging trends: <code>{exc}</code>", parse_mode="HTML")
 
 
 @router.message(Command("forecast"))

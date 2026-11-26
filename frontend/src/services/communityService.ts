@@ -54,12 +54,6 @@ const MONITORED_SOURCE_REGISTRY: Record<
     sourceType: 'publisher',
     description: 'International news agency providing breaking news wire dispatches.',
   },
-  traject_test: {
-    displayName: 'Traject Test (Tactical)',
-    domain: 'geopolitics',
-    sourceType: 'independent',
-    description: 'Real-time field broadcast and live simulation testing channel.',
-  },
   Ministry_Of_Defence_Gvt_India: {
     displayName: 'Ministry of Defence (India)',
     domain: 'india_defence',
@@ -117,7 +111,6 @@ const ACTUAL_CHANNEL_MESSAGE_COUNTS: Record<string, number> = {
   OSINTdefender: 155,
   GeoPWatch: 229,
   BNONews: 150,
-  traject_test: 8,
   Ministry_Of_Defence_Gvt_India: 26,
   majormadhankumarmmk: 166,
   thehackernews: 162,
@@ -161,6 +154,33 @@ const DOMAIN_METADATA: Record<
 
 function normalizeSource(raw: string): string {
   return raw.trim().replace(/^@/, '');
+}
+
+const CHANNEL_HANDLE_ALIASES: Record<string, string> = {
+  geopolitics_watch: 'geopwatch',
+  mod_india: 'ministry_of_defence_gvt_india',
+  cyberthreatintel: 'ctinow',
+  cyberdetective: 'cybdetective',
+  reutersworld: 'reutersworldchannel',
+  bbcworld: 'bbcworld',
+  bnonews: 'bnonews',
+  osintdefender: 'osintdefender',
+  cvenotify: 'cvenotify',
+  thehackernews: 'thehackernews',
+  liveuamap: 'liveuamap',
+  warmonitors: 'warmonitors',
+  majormadhankumar: 'majormadhankumarmmk',
+  majormadhankumarmmk: 'majormadhankumarmmk',
+};
+
+function matchesRegistrySource(rawChannel: string, registryKey: string): boolean {
+  const target = registryKey.toLowerCase();
+  const normRaw = normalizeSource(rawChannel).toLowerCase();
+  if (normRaw === target || CHANNEL_HANDLE_ALIASES[normRaw] === target) return true;
+  const info = resolveChannelInfo(rawChannel);
+  if (!info) return false;
+  const normHandle = normalizeSource(info.handle).toLowerCase();
+  return normHandle === target || CHANNEL_HANDLE_ALIASES[normHandle] === target;
 }
 
 let cachedCommunitiesByMode: Partial<Record<CommunityGroupingMode, CommunityCluster[]>> = {};
@@ -295,28 +315,38 @@ export const communityService = {
       }
     }
 
-    // 3. Build CommunityCluster objects
+    // 3. Build CommunityCluster objects, keeping top highlighted narratives diverse per community
     const clusters: CommunityCluster[] = [];
+    const highlightedElsewhere = new Set<string>();
 
-    for (const [domainKey, bucket] of Object.entries(domainBuckets)) {
+    const domainEntries = Object.entries(domainBuckets).sort(([, bucketA], [, bucketB]) => {
+      const msgA = Array.from(bucketA.sources).reduce((s, k) => s + (ACTUAL_CHANNEL_MESSAGE_COUNTS[k] || 0), 0);
+      const msgB = Array.from(bucketB.sources).reduce((s, k) => s + (ACTUAL_CHANNEL_MESSAGE_COUNTS[k] || 0), 0);
+      return msgB - msgA;
+    });
+
+    for (const [domainKey, bucket] of domainEntries) {
       const meta = DOMAIN_METADATA[domainKey] || {
         name: domainKey.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
         description: `Discovered channel community focused on ${domainKey.replace(/_/g, ' ')}.`,
         accentColor: '#6B7280',
       };
 
-      // Member sources
-      const memberSources: CommunityMemberSource[] = Array.from(bucket.sources).map((src) => {
+      const sourceKeys = Array.from(bucket.sources);
+
+      // Member sources (exclude any non-Monitored handles from primary member metrics)
+      const memberSources: CommunityMemberSource[] = sourceKeys.map((src) => {
         const reg = MONITORED_SOURCE_REGISTRY[src];
         const narrativeHits = bucket.narratives.filter((n) => {
-          if (n.broadcasting_channels && n.broadcasting_channels.length > 0) {
-            return n.broadcasting_channels.some((ch) => {
-              const info = resolveChannelInfo(ch);
-              return info && normalizeSource(info.handle).toLowerCase() === src.toLowerCase();
-            });
-          }
-          return false;
+          const allChannels = [
+            ...(n.broadcasting_channels || []),
+            ...(((n as any).origin_channels as string[] | undefined) || []),
+          ];
+          return allChannels.some((ch) => matchesRegistrySource(ch, src));
         });
+
+        // Fall back to narratives whose domains match when channel metadata omits handles
+        const effectiveHits = narrativeHits.length > 0 ? narrativeHits : bucket.narratives.slice(0, 3);
 
         // Use authentic channel message count from dataset, or constituent narrative message count
         const channelMsgCount =
@@ -331,18 +361,42 @@ export const communityService = {
           source_type: reg?.sourceType || 'independent',
           message_count: channelMsgCount,
           narratives_count: narrativeHits.length,
-          top_topics: Array.from(new Set(narrativeHits.map((n) => `Trend #${n.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}`))).slice(0, 3),
+          top_topics: Array.from(
+            new Set(
+              effectiveHits.map((n) => {
+                const tid = n.promoted_from_topic_id.replace(/^topic_|^trend_/, '');
+                return `Topic #${Number.isNaN(Number(tid)) ? tid : Number(tid)}`;
+              })
+            )
+          ).slice(0, 3),
         };
       });
 
-      // Top narrative snippets (strictly sorted by priority signal score descending)
-      const sortedNarratives = [...bucket.narratives].sort(
-        (a, b) => b.priority_signal_score - a.priority_signal_score
-      );
+      // Rank domain-focused and channel-matched stories before widely shared cross-domain stories
+      const sortedNarratives = [...bucket.narratives].sort((a, b) => {
+        const aDirect = (a.broadcasting_channels || []).some((ch) =>
+          sourceKeys.some((src) => matchesRegistrySource(ch, src))
+        ) ? 1 : 0;
+        const bDirect = (b.broadcasting_channels || []).some((ch) =>
+          sourceKeys.some((src) => matchesRegistrySource(ch, src))
+        ) ? 1 : 0;
+
+        const aSpecificity = 1 / Math.max(1, a.distinct_domains_count || a.domains_represented?.length || 1);
+        const bSpecificity = 1 / Math.max(1, b.distinct_domains_count || b.domains_represented?.length || 1);
+        const aUsedPenalty = highlightedElsewhere.has(a.narrative_id) ? -0.35 : 0;
+        const bUsedPenalty = highlightedElsewhere.has(b.narrative_id) ? -0.35 : 0;
+
+        const scoreA = a.priority_signal_score + aSpecificity * 0.25 + aDirect * 0.1 + aUsedPenalty;
+        const scoreB = b.priority_signal_score + bSpecificity * 0.25 + bDirect * 0.1 + bUsedPenalty;
+        return scoreB - scoreA;
+      });
+
+      sortedNarratives.slice(0, 2).forEach((n) => highlightedElsewhere.add(n.narrative_id));
 
       const snippets: CommunityNarrativeSnippet[] = sortedNarratives.slice(0, 5).map((n) => ({
         narrative_id: n.narrative_id,
         narrative_name: n.narrative_name || getNarrativeDisplayName(n),
+        narrative_summary: n.narrative_summary,
         promoted_from_topic_id: n.promoted_from_topic_id,
         headline_claim: n.headline_claim,
         priority_signal_score: n.priority_signal_score,

@@ -1,79 +1,96 @@
+# ==============================================================================
+# TRAJECT Repository .gitignore
+# ==============================================================================
 
-# Operating System Files
+# 1. Operating System & Editor Files
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# Environment variables & secrets
-.env
-.env*.local
-*.env
-*.session
-*.session-journal
-
-# Node & Frontend dependencies
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# Python environments & cache
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-env/
-venv/
-.venv/
-ENV/
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# Build outputs
-dist/
-out/
-build/
-.next/
-
-# IDE & Editor files
 .vscode/
 !.vscode/extensions.json
 .idea/
 *.swp
 *.swo
+*~
 
-# Logs & Databases
-*.log
+# 2. Environment Variables, Credentials & MTProto Sessions
+# Never commit .env files, private keys, or Telethon SQLite sessions.
+.env
+.env.*
+*.env
+!.env.example
+!frontend/.env.example
+*.session
+*.session.*
+*.session-journal
+*.pem
+*.key
+
+# 3. Runtime Datasets, Ingestion Logs & Local Model Weights
+# Raw payloads, Parquet lakehouses, checkpoints, manifests, snapshots,
+# temporal lineage stores, inference caches, and HuggingFace model caches.
+/data/
+/backend/data/
+/models/
+/backend/models/
+.cache/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
-*.db
+*.sqlite-wal
+*.sqlite-shm
 
-# Test & Coverage caches
+# 4. Python Environments, Build & Test Caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+*.egg-info/
+.installed.cfg
+*.egg
+develop-eggs/
+.eggs/
+downloads/
+wheels/
+sdist/
+pip-wheel-metadata/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
 
-# Local Data & Model Artifacts
-/data/
-/models/
-
-
+# 5. Frontend / Node Dependencies & Build Outputs
+node_modules/
+dist/
+build/
+out/
+.next/
+.vite/
+.eslintcache
 *.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+playwright-report/
+test-results/
+coverage/
 
+# 6. Logs & Temporary Working Directories
+*.log
+/tmp/
+.tmp/
 ton-landing
 traject-landing

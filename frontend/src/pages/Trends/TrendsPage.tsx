@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, ChevronDown, ChevronRight } from 'lucide-react';
 import { PageHeader } from '../../layout/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Pagination } from '../../components/ui/Pagination';
@@ -8,9 +8,11 @@ import { TrendFilters, TrendApiFilterParams } from '../../components/trends/Tren
 import { TrendTable } from '../../components/trends/TrendTable';
 import { telemetryApi } from '../../services/telemetryApi';
 import { trendService, TrendWithNarratives, matchesTrendSearch } from '../../services/trendService';
+import { useRole } from '../../contexts/RoleContext';
 
 export const TrendsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { isNtroAnalyst } = useRole();
 
   const [trends, setTrends] = useState<TrendWithNarratives[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -18,6 +20,7 @@ export const TrendsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isError, setIsError] = useState(false);
+  const [expandAll, setExpandAll] = useState<boolean>(true);
 
   const initialKeyword = searchParams.get('keyword') || '';
 
@@ -31,10 +34,10 @@ export const TrendsPage: React.FC = () => {
 
   // Pre-warm the trend catalog in the background so searching is instant
   useEffect(() => {
-    trendService.getAllTrendsWithNarratives().catch((err) => {
+    trendService.getAllTrendsWithNarratives({ includeNarratives: isNtroAnalyst }).catch((err) => {
       console.debug('Background cache pre-warming completed with notice:', err);
     });
-  }, []);
+  }, [isNtroAnalyst]);
 
   const loadTrends = async (showSkeleton = false) => {
     if (showSkeleton) {
@@ -46,7 +49,10 @@ export const TrendsPage: React.FC = () => {
 
       if (isSearchActive) {
         // High-speed client-side search across all authentic trends
-        const allTrends = await trendService.getAllTrendsWithNarratives({ skipCache: false });
+        const allTrends = await trendService.getAllTrendsWithNarratives({
+          skipCache: false,
+          includeNarratives: isNtroAnalyst,
+        });
         const filtered = allTrends.filter((t) => matchesTrendSearch(t, filters.keyword || ''));
 
         // Client-side sort respecting current sort_by and order
@@ -81,7 +87,10 @@ export const TrendsPage: React.FC = () => {
           order: filters.order,
         };
 
-        const res = await trendService.getTrendsWithNarratives(apiParams, { skipCache: false });
+        const res = await trendService.getTrendsWithNarratives(apiParams, {
+          skipCache: false,
+          includeNarratives: isNtroAnalyst,
+        });
         setTrends(res.trends);
         setTotalCount(res.meta.total);
         setTotalPages(res.meta.total_pages);
@@ -130,18 +139,28 @@ export const TrendsPage: React.FC = () => {
     <div className="space-y-6 font-sans pb-10">
       {/* 1. Page Header */}
       <PageHeader
-        title="Trends"
-        description="Algorithmic trend clusters discovered via multilingual sentence embeddings and HDBSCAN density clustering."
+        title="Trending Topics"
+        description="Top conversations circulating right now, grouped with their main stories and key takeaways."
         actions={
-          <Button
-            variant="secondary"
-            size="md"
-            leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />}
-            onClick={handleRefresh}
-            disabled={isRefreshing || isLoading}
-          >
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="md"
+              leftIcon={expandAll ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              onClick={() => setExpandAll((prev) => !prev)}
+            >
+              {expandAll ? 'Headlines Only' : 'Expand Stories'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />}
+              onClick={handleRefresh}
+              disabled={isRefreshing || isLoading}
+            >
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -154,11 +173,24 @@ export const TrendsPage: React.FC = () => {
         filteredCount={trends.length}
       />
 
+      {/* Top Quick Pagination */}
+      {!isLoading && !isError && totalPages > 1 && (
+        <Pagination
+          page={filters.page || 1}
+          totalPages={totalPages}
+          totalItems={totalCount}
+          pageSize={filters.page_size || 10}
+          itemLabel="trends"
+          onPageChange={(newPage) => setFilters({ ...filters, page: newPage })}
+        />
+      )}
+
       {/* 3. Trends List */}
       <TrendTable
         trends={trends}
         isLoading={isLoading}
         isError={isError}
+        defaultExpanded={expandAll}
         onRetry={loadTrends}
         onResetFilters={handleResetFilters}
       />
@@ -171,7 +203,10 @@ export const TrendsPage: React.FC = () => {
           totalItems={totalCount}
           pageSize={filters.page_size || 10}
           itemLabel="trends"
-          onPageChange={(newPage) => setFilters({ ...filters, page: newPage })}
+          onPageChange={(newPage) => {
+            setFilters({ ...filters, page: newPage });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
       )}
     </div>

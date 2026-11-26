@@ -1,116 +1,90 @@
-# Tessera Backend API Integration Contract
+# TRAJECT Frontend–Backend API Integration Contract
 
-Version: `1.0.0`  
-Protocol: `REST / HTTPS (JSON)`  
-Base URL: `/api` (configured via `VITE_API_BASE_URL`)
+**Version**: `2.0.0` (`/api/v1`)  
+**Protocols**: REST `HTTP/HTTPS` (`JSON`) + WebSocket (`ws://` / `wss://`)  
+**Base URL**: Configured via `VITE_API_BASE_URL` (default `http://127.0.0.1:8000/api/v1`, proxied cleanly via Vite `/api` on port `3000`)
 
 ---
 
-## 1. Global Standards & Error Envelope
+## 1. Authentication, Role Boundaries & Error Envelope
 
-All endpoints return standard HTTP status codes. On error (4xx/5xx), the response body must conform to:
+### Headers & Credentials
+- **Analyst JWT**: `Authorization: Bearer <supabase_access_token>` verified by `SupabaseJWTVerifier` (`JWKS` or `HS256`). Trusted role resolves strictly from `app_metadata` or backend `NTRO_ANALYST_EMAILS`.
+- **Internal Service Auth**: `X-Internal-Service-Key: <secret>` (used by trusted internal consumers such as the Telegram Bot worker).
+- **WebSocket Auth (`/api/v1/ws/live`)**: Passes `?token=<jwt>` query param or `X-Internal-Service-Key` / `?service_key=` to authorize institutional alert event delivery.
 
+### Standard Error Envelope (`ErrorEnvelope`)
+All `4xx`/`5xx` HTTP errors return:
 ```json
 {
-  "status": 404,
-  "message": "The requested intelligence record or entity could not be found.",
-  "detail": "Topic ID 'top-999' not indexed in cluster.",
-  "timestamp": "2026-09-02T19:30:00Z",
-  "path": "/api/topics/top-999"
+  "error": {
+    "code": "RESOURCE_NOT_FOUND",
+    "message": "Narrative candidate 'narrative_999' not found.",
+    "details": {
+      "resource_type": "narrative",
+      "identifier": "narrative_999"
+    },
+    "timestamp_utc": "2026-11-26T12:00:00.000000+00:00"
+  }
 }
 ```
-
-### Standard HTTP Status Codes:
-- `200 OK`: Successful retrieval or modification.
-- `201 Created`: Entity successfully persisted.
-- `204 No Content`: Action executed without payload return.
-- `400 Bad Request`: Validation failure on filter parameters.
-- `401 Unauthorized`: Session expired / credentials missing.
-- `403 Forbidden`: Insufficient analyst role privileges.
-- `404 Not Found`: Entity not found.
-- `429 Too Many Requests`: Rate limits exceeded on collector gateway.
-- `500 / 502 / 503 Server Error`: Upstream telemetry collector or cluster down.
+Common status codes: `200 OK`, `400 Bad Request` (`INVALID_QUERY_PARAMETER`), `401 Unauthorized`, `403 Forbidden` (NTRO analyst clearance required), `404 Not Found` (`RESOURCE_NOT_FOUND`), `422 Unprocessable Entity`, `500 Internal Server Error`, `503 Service Unavailable`.
 
 ---
 
-## 2. Core Endpoints
+## 2. Public-Safe Endpoints (`/api/v1/public/*` & Core Readiness)
 
-### 2.1 Signals (`/api/signals`)
-- `GET /api/signals`:
-  - **Query Params**: `priority` (High/Medium/Low), `status` (Active/Investigating/Resolved), `platform` (X/Telegram), `limit`, `offset`.
-  - **Response**: Array of `SignalItem` records.
-- `GET /api/signals/:id`:
-  - **Response**: Detailed `SignalItem` with 24h telemetry series.
+Zero sensitive channel IDs, raw message bodies, author handles, or coordination telemetry are exposed:
 
-### 2.2 Topics (`/api/topics`)
-- `GET /api/topics`:
-  - **Query Params**: `platform` (X/Telegram), `language` (Hindi/Hinglish/English), `activity` (High/Moderate/Low), `trend` (Rising/Stable/Declining), `q` (search string), `sortBy` (activity/change/recent/name).
-  - **Response**: Array of `TopicDetail` records.
-- `GET /api/topics/:id`:
-  - **Response**: Full `TopicDetail` entity including activity timeline series, sentiment breakdowns, and moments timeline.
+| Method & Path | Query Params | Response Model |
+| :--- | :--- | :--- |
+| `GET /api/v1/health` | — | `HealthResponse` (`status`, `version`, `artifacts_loaded`, `active_records_count`, `active_narratives_count`) |
+| `GET /api/v1/public/trends` | `page`, `page_size` (`<=100`), `min_messages`, `sort_by`, `order` | `PublicTrendListResponse` (`data: PublicTrendSummary[]`, `meta: PaginationMeta`) |
+| `GET /api/v1/public/trends/{topic_id}` | — | `PublicTrendDetailResponse` (high-level description, keywords, normalized `relative_volume`, `temporal_volume`) |
+| `GET /api/v1/public/forecasting/emerging-trends` | `horizon_hours` (`24` \| `6`), `min_score`, `limit` | `PublicEmergingTrendsResponse` (`forecasts: PublicTrendForecast[]`) |
 
-### 2.3 Narratives (`/api/narratives`)
-- `GET /api/narratives`:
-  - **Query Params**: `status` (Emerging/Developing/Persistent/Cooling/Archived), `trend`, `platform`, `language`, `q`.
-  - **Response**: Array of `NarrativeDetail` records.
-- `GET /api/narratives/:id`:
-  - **Response**: Complete `NarrativeDetail` including Then vs Now framing comparison, chronological lifecycle stages, and stepwise mutations.
+---
 
-### 2.4 Communities (`/api/communities`)
-- `GET /api/communities`:
-  - **Query Params**: `platform`, `language`, `activity`, `trend`, `q`.
-  - **Response**: Array of `CommunityDetail` clusters.
-- `GET /api/communities/:id`:
-  - **Response**: `CommunityDetail` with associated topics, narratives, and related peer clusters.
+## 3. Trends, Topics & Forecasting Endpoints
 
-### 2.5 Propagation (`/api/propagation`)
-- `GET /api/propagation/events`:
-  - **Query Params**: `topicId`, `narrativeId`, `platform`, `strength` (Observed/Likely/Unclear), `from`, `to`.
-  - **Response**: Array of `PropagationEvent` multi-hop transmissions.
-- `GET /api/propagation/flow`:
-  - **Response**: Array of `PropagationFlowStep` items tracing cross-platform diffusion pathways.
-- `GET /api/propagation/migration`:
-  - **Response**: `PlatformMigrationSummary` (share progression X vs Telegram).
+| Method & Path | Query Params | Response Model |
+| :--- | :--- | :--- |
+| `GET /api/v1/trends` | `page`, `page_size`, `min_messages`, `sort_by`, `order` | `TrendListResponse` (`associated_narrative_ids` linked per trend) |
+| `GET /api/v1/trends/{trend_id}` | — | `TrendDetailResponse` (keywords, entities, engagement, propagation, temporal features, linked narratives) |
+| `GET /api/v1/trends/{trend_id}/graph` | — | `TrendGraphResponse` (origin channels, entities, promoted stories topology) |
+| `GET /api/v1/trends/{trend_id}/sentiment` | `bucket_size` (`1h`, `6h`, `1d`) | `TrendSentimentResponse` |
+| `GET /api/v1/topics` | `page`, `page_size`, `min_messages`, `sort_by`, `order` | `TopicListResponse` (compatibility & cluster browsing) |
+| `GET /api/v1/topics/{topic_id}`<br>`/topics/{topic_id}/graph`<br>`/topics/{topic_id}/sentiment` | `bucket_size` | `TopicDetailResponse`, graph & sentiment aliases |
+| `GET /api/v1/forecasting/emerging-trends` | `horizon_hours` (`24` \| `6`), `min_score`, `tier`, `limit` | `EmergingTrendsApiResponse` (`STRONG_EMERGENCE`, `MODERATE_EMERGENCE`, `EARLY_SIGNAL`, `LOW_MOMENTUM`) |
+| `GET /api/v1/forecasting/status` | — | `ForecastingStatusResponse` (strategy `volume_velocity_hybrid`, version, cutoff & artifact freshness) |
 
-### 2.6 Alerts (`/api/alerts`)
-- `GET /api/alerts`:
-  - **Query Params**: `status` (New/Acknowledged/Under review/Resolved), `priority` (High/Medium/Low), `platform`, `q`.
-  - **Response**: Array of `Alert` items.
-- `PATCH /api/alerts/:id/status`:
-  - **Body**: `{ "status": "Acknowledged" | "Under review" | "Resolved" }`
-  - **Response**: Updated `Alert` record.
+---
 
-### 2.7 Investigations (`/api/investigations`)
-- `GET /api/investigations/:id`:
-  - **Response**: Complete `InvestigationDetail` (Situation summary, What Changed delta, Analysis Chain, Evidence summary, Notes).
-- `PATCH /api/investigations/:id/status`:
-  - **Body**: `{ "status": "Under review" | "Resolved" }`
-  - **Response**: Updated `InvestigationDetail`.
-- `POST /api/investigations/:id/notes`:
-  - **Body**: `{ "content": string, "author": string }`
-  - **Response**: Created `AnalystNote`.
-- `DELETE /api/investigations/:id/notes/:noteId`:
-  - **Response**: `204 No Content`.
+## 4. Protected NTRO Analyst Endpoints (`Depends(require_ntro_analyst)`)
 
-### 2.8 Data Explorer (`/api/explorer`)
-- `GET /api/explorer`:
-  - **Query Params**: `q`, `platform`, `language`, `contentType`, `topicId`, `sentiment`, `from`, `to`, `page`, `pageSize`.
-  - **Response**:
-    ```json
-    {
-      "items": [ ...RawObservation... ],
-      "total": 1420,
-      "page": 1,
-      "pageSize": 20,
-      "totalPages": 71
-    }
-    ```
+Requires verified `ntro_analyst` JWT or `X-Internal-Service-Key` (`401`/`403` otherwise):
 
-### 2.9 Search (`/api/search`)
-- `GET /api/search`:
-  - **Query Params**: `q` (query string).
-  - **Response**: Array of `SearchResultItem` records categorized into Topics, Narratives, Communities, Signals, and Investigations.
+| Method & Path | Query Params / Body | Response / Notes |
+| :--- | :--- | :--- |
+| `GET /api/v1/analytics` | — | `AnalyticsOverviewResponse` (`summary_counts`, `priority_distribution`, `sentiment_overview`, `pipeline_execution`) |
+| `GET /api/v1/analytics/overview` | — | Alias for `/api/v1/analytics` |
+| `GET /api/v1/narratives` | `page`, `page_size` (`<=1000`), `query`, `priority_tier`, `min_priority`, `has_coordination_signal`, `sort_by`, `order` | `NarrativeListResponse` (includes `viewpoint_stance`, `narrative_rank`, `is_dominant`, `sibling_narrative_ids`, `sub_scores`) |
+| `GET /api/v1/narratives/{narrative_id}` | — | `NarrativeDetailResponse` (deep explainability rationale, excerpts, `origin_channels`, `broadcasting_channels`) |
+| `GET /api/v1/narratives/{narrative_id}/sentiment` | `bucket_size` | Chronological sentiment bucket progression + profile |
+| `GET /api/v1/messages` | `page`, `page_size`, `platform`, `has_media`, `is_forward`, `language`, `query`, `author_id`, `topic_id`, `sort_by`, `order` | `MessageListResponse` (paginated `CanonicalMessage` summaries) |
+| `GET /api/v1/messages/{message_id:path}` | — | `MessageDetailResponse` (handles colons in `telegram:{chat_id}:{msg_id}`) |
+| `POST /api/v1/messages/triage` | `TriageRequest` (`text`, optional `forward_origin`) | `TriageReportResponse` (language ID, sentiment polarity, matched narrative alignment, syndication check) |
+| `GET /api/v1/pipeline/status` | — | Open provenance & stale analytics check (`analytics_current`, live counts) |
+| `GET /api/v1/pipeline/metrics` | — | Protected stage latencies, throughput, Peak RSS & heap metrics |
+| `GET /api/v1/temporal/status` | — | Open lineage tracking readiness |
+| `GET /api/v1/temporal/snapshots`<br>`/temporal/narratives`<br>`/temporal/narratives/{lineage_id}`<br>`/temporal/narratives/by-narrative/{narrative_id}` | `page`, `page_size`, `state` | Protected snapshot inventory & persistent `NarrativeLineage` transitions |
+| `GET /api/v1/stream/channels`<br>`POST /api/v1/stream/simulate` | JSON simulation payload | Protected source join statuses & synthetic alert broadcast trigger |
 
-### 2.10 Sources (`/api/sources`)
-- `GET /api/sources`:
-  - **Response**: Array of `DataSourceItem` records with connection status, message velocity, latency, and data availability.
+---
+
+## 5. Real-Time WebSocket Stream (`WS /api/v1/ws/live`)
+
+Managed client-side by `frontend/src/services/websocketService.ts` and `LiveStreamContext.tsx`:
+- **Connection Handshake**: Sends recent buffered history filtered by connection role (`StreamingManager.get_recent_history(role)`).
+- **Role Filtering**: `alert_triggered` and sensitive `message_ingested` events (`ntro_only=True`) are dispatched solely to authenticated `ntro_analyst` connections.
+- **Heartbeat**: Supports JSON `ping` / `pong` keepalive frames and exponential-backoff automatic reconnects.

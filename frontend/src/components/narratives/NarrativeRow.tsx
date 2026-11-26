@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { NarrativeSummaryResponse } from '../../types/api';
 import { ArrowUpRight, Radio, Layers } from 'lucide-react';
@@ -9,6 +9,7 @@ import {
   formatDecimal,
   COORDINATION_WORDING,
 } from '../../utils/telemetryFormatters';
+import { formatHumanHeadline, formatStatementCard, formatStoryLabel, resolveAppRoute } from '../../utils/narrativeIdentity';
 import { listItemEnter } from '../../utils/motion';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
 
@@ -18,9 +19,10 @@ export interface NarrativeRowProps {
 
 export const NarrativeRow: React.FC<NarrativeRowProps> = ({ narrative }) => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleNavigate = () => {
-    navigate(`/narratives/${narrative.narrative_id}`);
+    navigate(resolveAppRoute(`/narratives/${narrative.narrative_id}`, location.pathname));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -32,6 +34,17 @@ export const NarrativeRow: React.FC<NarrativeRowProps> = ({ narrative }) => {
 
   const tierBadge = formatPriorityTierBadge(narrative.priority_tier);
   const densityBadge = formatEvidenceDensityBadge(narrative.evidence_density);
+  const storyLabel = formatStoryLabel(narrative.narrative_id);
+  const cleanTopicId = narrative.promoted_from_topic_id.replace(/^topic_|^trend_/, '');
+  const displayTopicNum = Number.isNaN(Number(cleanTopicId)) ? cleanTopicId : String(Number(cleanTopicId));
+  // Pass narrative_summary first so raw "[tags] kw1, kw2" in headline_claim never leaks as the title
+  const statement = formatStatementCard({
+    rawTitle: narrative.narrative_name,
+    summary: narrative.narrative_summary,
+    claim: narrative.headline_claim,
+    kind: 'narrative',
+  });
+  const humanHeadline = statement.headline || formatHumanHeadline(narrative.narrative_name, narrative.narrative_summary);
 
   return (
     <motion.div
@@ -42,75 +55,63 @@ export const NarrativeRow: React.FC<NarrativeRowProps> = ({ narrative }) => {
       onKeyDown={handleKeyDown}
       className="group relative flex flex-col lg:flex-row lg:items-center justify-between p-5 sm:p-6 rounded-[24px] sm:rounded-[26px] border border-slate-200/80 dark:border-[#2B323D] bg-white/95 dark:bg-[#181C22]/95 hover:bg-slate-50/90 dark:hover:bg-[#1B2028] hover:border-amber-400/50 dark:hover:border-amber-400/40 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/40 select-none"
     >
-      {/* Left Column: Narrative ID, Tier, Claim, Evidence Coverage */}
+      {/* Left Column: Story ID, Tier, Headline & Concise Context */}
       <div className="flex-1 min-w-0 pr-2">
         <div className="flex items-center gap-2 flex-wrap mb-2">
-          <span className="font-mono text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 dark:bg-rose-500/15 px-3 py-0.5 rounded-full border border-rose-500/20 dark:border-rose-400/25 uppercase">
-            {narrative.narrative_id}
+          <span className="font-mono text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 dark:bg-rose-500/15 px-3 py-0.5 rounded-full border border-rose-500/20 dark:border-rose-400/25">
+            {storyLabel}
           </span>
-          <span className="text-slate-300 dark:text-slate-700 text-[11px]">•</span>
           <span
             className={`text-[11px] font-bold px-3 py-0.5 rounded-full border ${tierBadge.bg} ${tierBadge.text} ${tierBadge.border}`}
           >
-            {tierBadge.label} Priority
-          </span>
-          <span className="text-slate-300 dark:text-slate-700 text-[11px]">•</span>
-          <span
-            className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full ${densityBadge.bg} ${densityBadge.text}`}
-            title="Sample density / coverage across messages, not confidence or probability"
-          >
-            {densityBadge.label} Coverage
+            {tierBadge.label}
           </span>
           {narrative.is_cross_source && (
-            <>
-              <span className="text-slate-300 dark:text-slate-700 text-[11px]">•</span>
-              <span className="text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/50 px-2.5 py-0.5 rounded-full" title={`Observed across ${narrative.distinct_sources_count} distinct channels`}>
-                Cross-Source ({narrative.distinct_sources_count || 2})
-              </span>
-            </>
-          )}
-          {narrative.is_cross_domain && (
-            <>
-              <span className="text-slate-300 dark:text-slate-700 text-[11px]">•</span>
-              <span className="text-[11px] font-semibold text-purple-800 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-900/50 px-2.5 py-0.5 rounded-full" title={`Spans ${narrative.distinct_domains_count} strategic domains`}>
-                Cross-Domain ({narrative.distinct_domains_count || 2})
-              </span>
-            </>
+            <span className="text-[11px] font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/50 px-2.5 py-0.5 rounded-full" title={`Observed across ${narrative.distinct_sources_count} distinct channels`}>
+              {narrative.distinct_sources_count || 2} Sources
+            </span>
           )}
           {narrative.has_coordination_signals && (
-            <>
-              <span className="text-slate-300 dark:text-slate-700 text-[11px]">•</span>
-              <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 px-2.5 py-0.5 rounded-full">
-                {COORDINATION_WORDING.primary}
-              </span>
-            </>
+            <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 px-2.5 py-0.5 rounded-full">
+              {COORDINATION_WORDING.primary}
+            </span>
           )}
         </div>
 
         <h3 className="text-[16px] font-bold text-slate-900 dark:text-slate-100 font-sans leading-snug group-hover:text-[#2F65F6] dark:group-hover:text-[#60A5FA] transition-colors duration-150">
-          {narrative.narrative_name || narrative.headline_claim}
+          {humanHeadline}
         </h3>
-        {narrative.narrative_summary && (
+        {statement.detail && (
           <p className="text-[13px] text-slate-600 dark:text-slate-400 font-sans mt-1 line-clamp-2 leading-relaxed">
-            {narrative.narrative_summary}
+            {statement.detail}
           </p>
         )}
 
         <div className="flex items-center gap-3 mt-3 flex-wrap text-[12px] text-slate-500 dark:text-slate-400">
           <span className="inline-flex items-center gap-1.5 font-medium">
             <Radio className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-            <span>Parent Trend: <strong className="text-slate-900 dark:text-slate-200 font-mono">#{narrative.promoted_from_topic_id.replace(/^topic_|^trend_/, '')}</strong></span>
+            <span>Topic <strong className="text-slate-900 dark:text-slate-200 font-mono">#{displayTopicNum}</strong></span>
           </span>
           <span className="text-slate-300 dark:text-slate-700">•</span>
           <span className="inline-flex items-center gap-1.5 font-medium">
             <Layers className="w-3.5 h-3.5 text-slate-400" />
-            <span><strong className="text-slate-900 dark:text-slate-200 font-mono">{narrative.message_count.toLocaleString()}</strong> messages</span>
+            <span><strong className="text-slate-900 dark:text-slate-200 font-mono">{narrative.message_count.toLocaleString()}</strong> posts</span>
           </span>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <span title="Evidence coverage across monitored channels">
+            {densityBadge.label} Evidence
+          </span>
+          {narrative.is_cross_domain && (
+            <>
+              <span className="text-slate-300 dark:text-slate-700">•</span>
+              <span>{narrative.distinct_domains_count || 2} Domains</span>
+            </>
+          )}
           {narrative.first_observed_at && (
             <>
               <span className="text-slate-300 dark:text-slate-700">•</span>
               <span className="font-mono text-[11px]">
-                First seen: {new Date(narrative.first_observed_at).toLocaleDateString()}
+                Started {new Date(narrative.first_observed_at).toLocaleDateString()}
               </span>
             </>
           )}
@@ -130,20 +131,20 @@ export const NarrativeRow: React.FC<NarrativeRowProps> = ({ narrative }) => {
 
         {/* 4G Sub-scores */}
         <div className="hidden sm:grid grid-cols-4 gap-2 text-center text-[10px] font-mono">
-          <div className="bg-slate-50 dark:bg-[#13171C] p-2 rounded-[12px] border border-slate-200/80 dark:border-[#2B323D] min-w-[52px]">
+          <div className="bg-slate-50 dark:bg-[#13171C] p-2 rounded-[12px] border border-slate-200/80 dark:border-[#2B323D] min-w-[54px]" title="How widely this story is spreading across channels">
             <div className="text-slate-400 dark:text-slate-500 font-medium text-[9.5px]">SPREAD</div>
             <div className="font-bold text-blue-600 dark:text-blue-400 mt-0.5">{formatDecimal(narrative.sub_scores.spread_score, 2)}</div>
           </div>
-          <div className="bg-slate-50 dark:bg-[#13171C] p-2 rounded-[12px] border border-slate-200/80 dark:border-[#2B323D] min-w-[52px]">
-            <div className="text-slate-400 dark:text-slate-500 font-medium text-[9.5px]">COORD</div>
+          <div className="bg-slate-50 dark:bg-[#13171C] p-2 rounded-[12px] border border-slate-200/80 dark:border-[#2B323D] min-w-[54px]" title="Synchronized posting timing indicator">
+            <div className="text-slate-400 dark:text-slate-500 font-medium text-[9.5px]">SYNC</div>
             <div className="font-bold text-amber-600 dark:text-amber-400 mt-0.5">{formatDecimal(narrative.sub_scores.coordination_score, 2)}</div>
           </div>
-          <div className="bg-slate-50 dark:bg-[#13171C] p-2 rounded-[12px] border border-slate-200/80 dark:border-[#2B323D] min-w-[52px]">
+          <div className="bg-slate-50 dark:bg-[#13171C] p-2 rounded-[12px] border border-slate-200/80 dark:border-[#2B323D] min-w-[54px]" title="Estimated audience exposure">
             <div className="text-slate-400 dark:text-slate-500 font-medium text-[9.5px]">REACH</div>
             <div className="font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{formatDecimal(narrative.sub_scores.reach_score, 2)}</div>
           </div>
-          <div className="bg-slate-50 dark:bg-[#13171C] p-2 rounded-[12px] border border-slate-200/80 dark:border-[#2B323D] min-w-[52px]">
-            <div className="text-slate-400 dark:text-slate-500 font-medium text-[9.5px]">FRICT</div>
+          <div className="bg-slate-50 dark:bg-[#13171C] p-2 rounded-[12px] border border-slate-200/80 dark:border-[#2B323D] min-w-[54px]" title="Level of pushback or debate around this story">
+            <div className="text-slate-400 dark:text-slate-500 font-medium text-[9.5px]">DEBATE</div>
             <div className="font-bold text-purple-600 dark:text-purple-400 mt-0.5">{formatDecimal(narrative.sub_scores.friction_score, 2)}</div>
           </div>
         </div>

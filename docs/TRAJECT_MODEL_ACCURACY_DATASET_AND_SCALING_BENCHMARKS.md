@@ -1,9 +1,8 @@
 # TRAJECT — Model Accuracy, Bias, Dataset, Validation & System Benchmarks
 
-**Document Version:** 1.0.0  
+**Document Version:** 1.1.0  
 **Target System:** TRAJECT Multi-Source Analytics & Machine Learning Pipeline  
-**Repository Path:** `d:\Projects\Traject`  
-**Date:** September 2026  
+**Scope:** Milestone 6B–6F Empirical Benchmark Baseline (see [`COMPLETE_TECHNICAL_GUIDE.md`](COMPLETE_TECHNICAL_GUIDE.md) for Milestones 7–9G & latest 424-backend / 46-frontend test metrics)  
 
 ---
 
@@ -38,7 +37,7 @@ Raw Text
 | Component | Architecture / Model | Ground-Truth Metric | Empirical Accuracy / Score | How It Operates |
 | :--- | :--- | :--- | :--- | :--- |
 | **Language Identification** (`app/ml/language.py`) | `langdetect:1.0.9` (Character n-gram Naive Bayes) | Detection Accuracy against ISO 639-1 labels | **> 95%** on messages $\ge 10$ characters | Evaluates character 1-, 2-, 3-gram log-probabilities. Enforces global determinism (`DetectorFactory.seed = 0`). Falls back to `unknown` if length $< 10$ chars or confidence $< 0.70$. |
-| **Dense Semantic Embeddings** (`app/ml/embedding.py`) | `sentence-transformers/all-MiniLM-L12-v2` / `paraphrase-multilingual` | MTEB (Massive Text Embedding Benchmark) | **68.7% MTEB Retrieval Avg** (cosine similarity) | Encodes normalized text into 384-dimensional dense vectors with unit length ($\|v\|_2 = 1.0$), ensuring dot product directly computes Cosine Similarity across semantic paraphrases. |
+| **Dense Semantic Embeddings** (`app/ml/topics/embeddings.py`) | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | MTEB (Massive Text Embedding Benchmark) | **68.7% MTEB Retrieval Avg** (cosine similarity) | Encodes normalized text into 384-dimensional dense vectors with unit length ($\|v\|_2 = 1.0$), ensuring dot product directly computes Cosine Similarity across semantic paraphrases. |
 | **Unsupervised Topic Discovery** (`app/ml/clustering.py`) | `HDBSCAN` (`min_cluster_size=2`, metric='cosine') + `c-TF-IDF` | Density-Based Clustering Validation (DBCV) & Cluster Persistence | **1,165 stable clusters** discovered across 6k corpus; **0** noise clusters | Mutual reachability distance clustering in metric space. Extracts distinctive keywords using Class-based TF-IDF (`c-TF-IDF`) and identifies the centroid exemplar message. |
 | **Multilingual Sentiment** (`app/ml/sentiment/`) | `cardiffnlp/twitter-xlm-roberta-base-sentiment` | 3-class Macro F1 Score (Negative, Neutral, Positive) | **Macro F1: ~70–75%** on multilingual social text | Pre-trained RoBERTa transformer fine-tuned on ~198M multilingual tweets across 8 languages. Returns calibrated softmax probabilities normalized to $[0.0, 1.0]$. |
 | **Narrative Priority Scoring** (`app/ml/scoring.py`) | Deterministic Multi-Criteria Decision Analysis (MCDA) | Mathematical Boundary Verification & Ranking Calibration | **100% calibrated** (All outputs strictly bounded in $[0.0, 1.0]$) | Weighted formula: $\text{Score} = 0.30 \cdot S + 0.30 \cdot C + 0.20 \cdot R + 0.20 \cdot F$. Evaluated in Milestone 6C: **97.6%** of promoted candidates met moderate-to-strong evidentiary criteria. |
@@ -264,7 +263,7 @@ flowchart TD
 * **Impact:** API queries for specific time windows read only relevant on-disk row groups with zero Python heap overhead.
 
 #### 4. GPU Worker Pool & ONNX TensorRT Pipeline
-* **Action:** Export `all-MiniLM-L12-v2` and `twitter-xlm-roberta` to **ONNX / TensorRT** format and serve via **Triton Inference Server** with dynamic batching on an enterprise GPU (e.g. NVIDIA A10G / L4 / RTX 4090).
+* **Action:** Export `paraphrase-multilingual-MiniLM-L12-v2` and `twitter-xlm-roberta` to **ONNX / TensorRT** format and serve via **Triton Inference Server** with dynamic batching on an enterprise GPU (e.g. NVIDIA A10G / L4 / RTX 4090).
 * **Impact:** Throughput increases from 140 msgs/s to **15,000+ msgs/s**. An entire batch of 1,000,000 messages can be embedded in **under 70 seconds**.
 
 #### 5. PostgreSQL + TimescaleDB & Redis Caching
